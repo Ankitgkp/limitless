@@ -409,7 +409,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.displayedFeedback = visible
                     self.displayedReading = reading
                 }
-                if anchor != nil || gesture?.captured == true { self.scheduleRender() }
+                if anchor != nil || gesture?.captured == true || self.input.needsRender() { self.scheduleRender() }
             }
         }
         render = work

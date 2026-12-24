@@ -183,7 +183,22 @@ struct PadRouter {
             devices.removeAll()
             cancel()
         }
-        if let liftedAt, now - liftedAt >= EdgeSlider.liftGrace { cancel() }
+        if let liftedAt, now - liftedAt >= EdgeSlider.liftGrace { finish() }
+    }
+
+    /// Ends the gesture after a lift and delivers a completed drawing.
+    private mutating func finish() {
+        if drawing {
+            let stroke = Drawing.normalize(path)
+            if !stroke.isEmpty { events.append(.stroke(stroke)) }
+        }
+        cancel()
+    }
+
+    /// The trigger was released. A drawing counts only if the finger had already lifted.
+    mutating func release() {
+        held = false
+        if liftedAt != nil { finish() } else { cancel() }
     }
 
     mutating func route(device: UInt, contacts: Int, id: Int, x: Float, y: Float,
@@ -192,24 +207,19 @@ struct PadRouter {
         if contacts == 0 {
             devices.remove(device)
             guard devices.isEmpty else { return }
-            // Match EdgeSlider: one dropped frame must not end a slide.
-            if owner == device && usingEdge {
+            // Match EdgeSlider: one dropped frame must not end a slide or a drawing.
+            if owner == device && activeButton == nil {
                 liftedAt = liftedAt ?? now
                 return
             }
-            if owner == device {
-                if let index = activeButton, now <= deadline {
-                    events.append(.run(layout.buttons[index].action))
-                    if !clicked { pendingTapUntil = now + 0.08 }
-                } else if drawing {
-                    let stroke = Drawing.normalize(path)
-                    if !stroke.isEmpty { events.append(.stroke(stroke)) }
-                }
+            if owner == device, let index = activeButton, now <= deadline {
+                events.append(.run(layout.buttons[index].action))
+                if !clicked { pendingTapUntil = now + 0.08 }
             }
             cancel()
             return
         }
-        if liftedAt != nil && began { cancel() }
+        if liftedAt != nil && began { finish() }
         liftedAt = nil
         lastTime = now
         devices.insert(device)

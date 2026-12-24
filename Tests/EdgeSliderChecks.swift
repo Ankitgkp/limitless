@@ -114,7 +114,9 @@ enum EdgeSliderChecks {
         padSlideEndsAfterGracePeriod()
         shortSwipesAddUpToSteps()
         hiddenTopRowLeavesNoDeadZone()
-        print("18 slider checks and pad routing, gesture and layout checks passed")
+        droppedFrameDoesNotSplitDrawing()
+        liftedDrawingIsAlwaysDelivered()
+        print("20 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -325,6 +327,52 @@ enum EdgeSliderChecks {
         precondition(touch(0.5).ownsPointer)
         layout.top = true
         precondition(touch(0.98).ownsPointer && !touch(0.98).usingEdge)
+    }
+
+    private static func drawingRouter() -> PadRouter {
+        var router = PadRouter()
+        router.training = true
+        router.held = true
+        router.route(device: 1, contacts: 1, id: 1, x: 0.3, y: 0.5, began: true, now: 1, surface: builtIn)
+        router.route(device: 1, contacts: 1, id: 1, x: 0.5, y: 0.5, began: false, now: 1.01, surface: builtIn)
+        router.route(device: 1, contacts: 0, id: 0, x: 0, y: 0, began: false, now: 1.02, surface: builtIn)
+        return router
+    }
+
+    static func droppedFrameDoesNotSplitDrawing() {
+        var router = drawingRouter()
+        precondition(router.events.isEmpty)
+        router.route(device: 1, contacts: 1, id: 1, x: 0.5, y: 0.8, began: false, now: 1.03, surface: builtIn)
+        router.route(device: 1, contacts: 0, id: 0, x: 0, y: 0, began: false, now: 1.04, surface: builtIn)
+        router.expire(1.1)
+        guard router.events.count == 1, case .stroke(let stroke) = router.events[0] else { fatalError("One stroke") }
+        // The corner drawn after the dropped frame is part of the same stroke.
+        let whole = [CGPoint(x: 37.44, y: 38.4), CGPoint(x: 62.4, y: 38.4), CGPoint(x: 62.4, y: 61.44)]
+        let expected = Drawing.normalize(whole)
+        precondition(zip(stroke, expected).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) < 0.001 })
+    }
+
+    static func liftedDrawingIsAlwaysDelivered() {
+        // The grace period ends.
+        var router = drawingRouter()
+        router.expire(1.08)
+        precondition(router.events.count == 1 && !router.ownsPointer)
+        // A new stroke starts first.
+        router = drawingRouter()
+        router.route(device: 1, contacts: 1, id: 2, x: 0.4, y: 0.4, began: true, now: 1.04, surface: builtIn)
+        precondition(router.events.count == 1 && router.ownsPointer)
+        // The trigger is released first.
+        router = drawingRouter()
+        router.release()
+        precondition(router.events.count == 1 && !router.ownsPointer)
+        // Releasing the trigger mid-stroke still discards it.
+        router = PadRouter()
+        router.training = true
+        router.held = true
+        router.route(device: 1, contacts: 1, id: 1, x: 0.3, y: 0.5, began: true, now: 1, surface: builtIn)
+        router.route(device: 1, contacts: 1, id: 1, x: 0.6, y: 0.5, began: false, now: 1.01, surface: builtIn)
+        router.release()
+        precondition(router.events.isEmpty)
     }
 
     private static func capturedSlider() -> EdgeSlider {
