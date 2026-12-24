@@ -113,7 +113,8 @@ enum EdgeSliderChecks {
         droppedFrameDoesNotEndPadSlide()
         padSlideEndsAfterGracePeriod()
         shortSwipesAddUpToSteps()
-        print("17 slider checks and pad routing, gesture and layout checks passed")
+        hiddenTopRowLeavesNoDeadZone()
+        print("18 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -306,6 +307,24 @@ enum EdgeSliderChecks {
         input.setHeld(false)
         input.setHeld(true)
         precondition(swipe(7) == 0)
+    }
+
+    static func hiddenTopRowLeavesNoDeadZone() {
+        var layout = Layout()
+        layout.top = false
+        layout.drawings = [Drawing()]
+        func touch(_ x: Float) -> PadRouter {
+            var router = PadRouter()
+            router.layout = layout
+            router.held = true
+            router.route(device: 1, contacts: 1, id: 1, x: x, y: 0.96, began: true, now: 1, surface: builtIn)
+            return router
+        }
+        precondition(touch(0.98).usingEdge && touch(0.98).edge == "Right")
+        precondition(touch(0.02).usingEdge && touch(0.02).edge == "Left")
+        precondition(touch(0.5).ownsPointer)
+        layout.top = true
+        precondition(touch(0.98).ownsPointer && !touch(0.98).usingEdge)
     }
 
     private static func capturedSlider() -> EdgeSlider {

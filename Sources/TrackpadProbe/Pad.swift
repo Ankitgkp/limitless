@@ -227,8 +227,7 @@ struct PadRouter {
             feedback = PadFeedback()
             if training {
                 drawing = true
-            } else if surface.heightMillimeters - Float(point.y) <= 12 {
-                guard layout.top else { cancel(); return }
+            } else if layout.top && surface.heightMillimeters - Float(point.y) <= 12 {
                 let index = layout.button(at: Double(x))
                 activeButton = index
                 deadline = now + 0.65

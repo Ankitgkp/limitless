@@ -1,6 +1,6 @@
 # Trackpad Probe
 
-A native menu bar utility for Apple silicon Macs on macOS 26 or later. Enable controls, then hold Right Command to use the active layout. The first layout uses the left edge for brightness, the right edge for volume and the top row for playback. The optional bottom slider runs horizontally. The top 12 mm spans both upper corners. Side sliders start below the button row and extend to the bottom corners.
+A native menu bar utility for Apple silicon Macs on macOS 26 or later. Enable controls, then hold Right Command to use the active layout. The first layout uses the left edge for brightness, the right edge for volume and the top row for playback. The optional bottom slider runs horizontally. The top 12 mm spans both upper corners. Side sliders start below the button row and extend to the bottom corners. With the top buttons off, they use the full height.
 
 ## Customize the pad
 
