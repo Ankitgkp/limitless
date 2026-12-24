@@ -77,8 +77,9 @@ enum Actions {
     private static func handleYouTubeSeek(_ ticks: Int) -> Bool {
         guard let app = NSWorkspace.shared.frontmostApplication else { return false }
         let target = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(target, 0.05)
         func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            // The timeout covers one element only, and a slow reply here delays all input.
+            AXUIElementSetMessagingTimeout(element, 0.05)
             var value: CFTypeRef?
             AXUIElementCopyAttributeValue(element, name as CFString, &value)
             return value
