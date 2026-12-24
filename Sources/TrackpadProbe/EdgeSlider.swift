@@ -46,6 +46,9 @@ struct EdgeSlider {
     private var level: Float = 50
     var sensitivity: Float = 0.5
     private static let freshness: TimeInterval = 0.15
+    // A slide outlives a few empty frames, so one dropped frame does not end it.
+    private static let liftGrace: TimeInterval = 0.05
+    private var liftedAt: TimeInterval?
 
     mutating func setHeld(_ held: Bool) {
         guard held != self.held else { return }
@@ -58,6 +61,14 @@ struct EdgeSlider {
         gesture = touchingDevices.isEmpty ? .idle : .cancelled
         reading = nil
         displayedHeight = nil
+        liftedAt = nil
+    }
+
+    /// Forgets all touch state but keeps the level and sensitivity across a restart.
+    mutating func reset() {
+        touchingDevices.removeAll()
+        setHeld(false)
+        cancel()
     }
 
     mutating func expire(at now: TimeInterval) {
@@ -65,6 +76,7 @@ struct EdgeSlider {
             touchingDevices.removeAll()
             cancel()
         }
+        if let liftedAt, now - liftedAt >= Self.liftGrace { cancel() }
     }
 
     mutating func frame(device: UInt, contacts: Int, finger: Int,
@@ -72,9 +84,14 @@ struct EdgeSlider {
         expire(at: now)
         if contacts == 0 {
             touchingDevices.remove(device)
-            if touchingDevices.isEmpty { cancel() }
+            if touchingDevices.isEmpty {
+                if case .captured = gesture { liftedAt = liftedAt ?? now } else { cancel() }
+            }
             return
         }
+        // A new touch is never a continuation of the slide that just lifted.
+        if liftedAt != nil && began { cancel() }
+        liftedAt = nil
 
         touchingDevices.insert(device)
         lastFrame = now
@@ -179,10 +196,13 @@ final class SliderInput: @unchecked Sendable {
     func frame(device: UInt, contacts: Int32, finger: Int32, x: Float, y: Float, began: Bool) {
         let notify = lock.withLock {
             guard let surface = surfaces[device] else { return false }
+            let now = ProcessInfo.processInfo.systemUptime
             let previous = slider.reading
+            slider.expire(at: now)
+            let wasActive = slider.reading != nil
             slider.frame(device: device, contacts: Int(contacts), finger: Int(finger),
-                         x: x, y: y, began: began, at: ProcessInfo.processInfo.systemUptime, surface: surface)
-            if previous == nil && slider.reading != nil {
+                         x: x, y: y, began: began, at: now, surface: surface)
+            if !wasActive && slider.reading != nil {
                 anchor = cursorLocation()
             } else if slider.reading == nil {
                 anchor = nil
@@ -237,7 +257,8 @@ final class SliderInput: @unchecked Sendable {
 
     func reset() {
         lock.withLock {
-            slider = EdgeSlider()
+            slider.reset()
+            anchor = nil
             updateQueued = false
             surfaces.removeAll()
         }

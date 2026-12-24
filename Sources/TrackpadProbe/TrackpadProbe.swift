@@ -6,7 +6,7 @@ import TrackpadBridge
 
 @main
 @MainActor
-final class TrackpadProbe: NSObject, NSApplicationDelegate {
+final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private let status = NSMenuItem(title: "Off", action: nil, keyEquivalent: "")
@@ -21,6 +21,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
     private var wantsEnabled = false
     private var sleeping = false
     private var sessionInactive = false
+    private var permissionCheck: Timer?
     private var restart: DispatchWorkItem?
     private var notificationPort: IONotificationPortRef?
     private var deviceAdded: io_iterator_t = 0
@@ -105,6 +106,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showSetupWindow() {
+        // Settings needs a regular app for focus. Closing it returns to menu bar only.
+        NSApp.setActivationPolicy(.regular)
         if let setupWindow {
             setupWindow.makeKeyAndOrderFront(nil)
             NSApp.activate()
@@ -141,11 +144,15 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
             instructions.widthAnchor.constraint(equalTo: stack.widthAnchor),
             setupStatus.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
+        window.delegate = self
         setupWindow = window
-        NSApp.setActivationPolicy(.regular)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
     }
 
     private func setStatus(_ text: String) {
@@ -233,13 +240,33 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
         tapSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        watchPermission()
         setStatus("On · \(count) \(count == 1 ? "trackpad" : "trackpads")")
         let surfaces = input.surfaceSummary()
         setupStatus.stringValue = "\(status.title) · Sensor \(surfaces)"
         record("Input filter enabled with \(count) device stream(s) · Sensor \(surfaces)")
     }
 
+    // An active tap left behind after Accessibility is revoked can block input system-wide.
+    private func watchPermission() {
+        let timer = Timer(timeInterval: 1, target: self, selector: #selector(checkPermission),
+                          userInfo: nil, repeats: true)
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        permissionCheck = timer
+    }
+
+    @objc private func checkPermission() {
+        guard !AXIsProcessTrusted() else { return }
+        wantsEnabled = false
+        stop()
+        setStatus("Accessibility was turned off · allow it, then enable again")
+        record("Input filter stopped because Accessibility was revoked")
+    }
+
     private func stop() {
+        permissionCheck?.invalidate()
+        permissionCheck = nil
         restart?.cancel()
         restart = nil
         if let tap {
@@ -356,6 +383,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
                     self.maximumCursorDrift = max(self.maximumCursorDrift, drift)
                     if drift > 0, self.input.activeAnchor() == anchor {
                         CGWarpMouseCursorPosition(anchor)
+                        // A warp makes macOS ignore hardware motion briefly unless this follows it.
+                        CGAssociateMouseAndMouseCursorPosition(1)
                     }
                 }
                 if self.displayedReading != reading {

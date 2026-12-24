@@ -25,7 +25,8 @@ Run these checks with the built-in trackpad and again with each Magic Trackpad m
 2. Hold Right Command and start a new touch within 12 mm of the trackpad’s right edge. Check that the pointer stays still during the first 3 mm in **Ready** and throughout **Sliding**. Slide up and down and verify that the value changes and the foreground app keeps focus. Release Right Command mid-slide and verify normal pointer motion resumes immediately.
 3. Lift your finger or add a second finger while holding Right Command. The last value should stay visible in Ready mode while normal pointer movement and native gestures resume. Check scroll, pinch and desktop swipes. Release Right Command to dismiss the overlay. Simultaneous external mouse movement may also be suppressed during capture.
 4. Try Bluetooth disconnect and reconnect, sleep and wake, and switching away from and back to the login session. If the input filter is disabled by macOS, check that native input returns and the menu offers manual reactivation.
-5. Sample idle CPU, wakeups, and memory with the slider enabled. Measure latency and any cursor drift on a physical slide before expanding support. A successful build or stream probe cannot establish those behaviors.
+5. Save your work first, then turn off Accessibility for the app in System Settings while the slider is enabled. Check that input keeps working and the menu reports the change within about a second.
+6. Sample idle CPU, wakeups, and memory with the slider enabled. Measure latency and any cursor drift on a physical slide before expanding support. A successful build or stream probe cannot establish those behaviors.
 
 Read the sensor dimensions and run a device stream smoke check without creating an event tap:
 
