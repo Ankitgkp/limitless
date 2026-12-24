@@ -187,9 +187,15 @@ final class SliderInput: @unchecked Sendable {
 
     func snapshot() -> (PadFeedback, [PadEvent]) {
         lock.withLock {
+            router.expire(ProcessInfo.processInfo.systemUptime)
             defer { router.events.removeAll() }
             return (router.feedback, router.events)
         }
+    }
+
+    /// A drawing completes shortly after the lift, when no more frames arrive to announce it.
+    func needsRender() -> Bool {
+        lock.withLock { router.ownsPointer || !router.events.isEmpty }
     }
     private var surfaces: [UInt: TrackpadSurface] = [:]
     private var updateQueued = false
@@ -299,9 +305,10 @@ final class SliderInput: @unchecked Sendable {
 
     func setHeld(_ held: Bool) {
         lock.withLock {
-            router.held = held
-            if !held {
-                router.cancel()
+            if held {
+                router.held = true
+            } else {
+                router.release()
                 remainders.removeAll()
             }
             slider.setHeld(held)
