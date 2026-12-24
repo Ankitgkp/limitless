@@ -44,6 +44,10 @@ struct EdgeSlider {
     }
     private var displayedHeight: Float?
     private var level: Float = 50
+    private(set) var movement: Float = 0
+    mutating func restoreLevel(_ value: Int) {
+        level = Float(value)
+    }
     var sensitivity: Float = 0.5
     private static let freshness: TimeInterval = 0.15
     // A slide outlives a few empty frames, so one dropped frame does not end it.
@@ -81,6 +85,7 @@ struct EdgeSlider {
 
     mutating func frame(device: UInt, contacts: Int, finger: Int,
                         x: Float, y: Float, began: Bool, at now: TimeInterval, surface: TrackpadSurface) {
+        movement = 0
         expire(at: now)
         if contacts == 0 {
             touchingDevices.remove(device)
@@ -133,6 +138,7 @@ struct EdgeSlider {
             let travel = height - previous
             if abs(travel) >= Self.displayTravel {
                 let change = travel / surface.heightMillimeters * 100 * sensitivity
+                movement = change
                 level = min(100, max(0, level + change))
                 displayedHeight = height
             }
@@ -162,6 +168,35 @@ final class SliderInput: @unchecked Sendable {
 
     private let lock = NSLock()
     private var slider = EdgeSlider()
+    private var router = PadRouter()
+    private var levels: [String: Int] = [:]
+    private var remainder: Float = 0
+
+    func configure(_ layout: Layout, training: Bool, volume: Int?) {
+        lock.withLock {
+            router.layout = layout
+            router.training = training
+            router.feedback = PadFeedback()
+            if let volume { levels["Volume"] = volume }
+        }
+    }
+
+    func syncVolume(_ value: Int) {
+        lock.withLock {
+            if !router.usingEdge { levels["Volume"] = value }
+        }
+    }
+
+    func consumeButtonClick() -> Bool {
+        lock.withLock { router.consumeButtonClick() }
+    }
+
+    func snapshot() -> (PadFeedback, [PadEvent]) {
+        lock.withLock {
+            defer { router.events.removeAll() }
+            return (router.feedback, router.events)
+        }
+    }
     private var surfaces: [UInt: TrackpadSurface] = [:]
     private var updateQueued = false
     private var counts: Counts?
@@ -199,12 +234,39 @@ final class SliderInput: @unchecked Sendable {
             let now = ProcessInfo.processInfo.systemUptime
             let previous = slider.reading
             slider.expire(at: now)
-            let wasActive = slider.reading != nil
-            slider.frame(device: device, contacts: Int(contacts), finger: Int(finger),
-                         x: x, y: y, began: began, at: now, surface: surface)
-            if !wasActive && slider.reading != nil {
-                anchor = cursorLocation()
-            } else if slider.reading == nil {
+            router.expire(now)
+            let before = router.feedback
+            let wasActive = slider.reading != nil || router.ownsPointer
+            router.route(device: device, contacts: Int(contacts), id: Int(finger),
+                         x: x, y: y, began: began, now: now, surface: surface)
+            if router.usingEdge || contacts == 0 || contacts > 1 {
+                let horizontal = router.edge == "Bottom"
+                let dimensions = horizontal ? TrackpadSurface(widthMillimeters: surface.heightMillimeters,
+                                                             heightMillimeters: surface.widthMillimeters) : surface
+                let mappedX = horizontal ? 1-y : (router.edge == "Left" ? 1-x : x)
+                let mode = router.strip.mode
+                if began && router.usingEdge {
+                    slider.restoreLevel(levels[mode] ?? 50)
+                    remainder = 0
+                }
+                slider.frame(device: device, contacts: Int(contacts), finger: Int(finger),
+                             x: mappedX, y: horizontal ? x : y, began: began, at: now, surface: dimensions)
+                if let reading = slider.reading, slider.movement != 0 {
+                    levels[mode] = reading.value
+                    remainder += slider.movement
+                    let step: Float = mode == "Scroll" ? 1 : 6.25
+                    let ticks = Int(remainder / step)
+                    if ticks != 0 {
+                        router.events.append(.slide(router.strip, ticks))
+                        remainder -= Float(ticks) * step
+                    }
+                }
+            } else {
+                slider.cancel()
+            }
+            if slider.reading != nil || router.ownsPointer {
+                if !wasActive || began { anchor = cursorLocation() }
+            } else {
                 anchor = nil
             }
             if counts != nil {
@@ -222,7 +284,7 @@ final class SliderInput: @unchecked Sendable {
                     else { counts?.ready += 1 }
                 }
             }
-            guard previous != slider.reading, !updateQueued else { return false }
+            guard previous != slider.reading || before != router.feedback || !router.events.isEmpty, !updateQueued else { return false }
             updateQueued = true
             return true
         }
@@ -243,6 +305,8 @@ final class SliderInput: @unchecked Sendable {
 
     func setHeld(_ held: Bool) {
         lock.withLock {
+            router.held = held
+            if !held { router.cancel() }
             slider.setHeld(held)
             if !held { updateQueued = false }
         }
@@ -250,6 +314,7 @@ final class SliderInput: @unchecked Sendable {
 
     func cancel() {
         lock.withLock {
+            router.cancel()
             slider.cancel()
             updateQueued = false
         }
@@ -257,6 +322,7 @@ final class SliderInput: @unchecked Sendable {
 
     func reset() {
         lock.withLock {
+            router = PadRouter()
             slider.reset()
             anchor = nil
             updateQueued = false
@@ -267,12 +333,17 @@ final class SliderInput: @unchecked Sendable {
     func activeAnchor() -> CGPoint? {
         lock.withLock {
             slider.expire(at: ProcessInfo.processInfo.systemUptime)
-            return slider.reading == nil ? nil : anchor
+            router.expire(ProcessInfo.processInfo.systemUptime)
+            return slider.reading != nil || router.ownsPointer ? anchor : nil
         }
     }
 
     func suppressMotion() -> Bool {
-        lock.withLock { slider.shouldSuppressMotion(at: ProcessInfo.processInfo.systemUptime) }
+        lock.withLock {
+            let now = ProcessInfo.processInfo.systemUptime
+            router.expire(now)
+            return slider.shouldSuppressMotion(at: now) || router.ownsPointer
+        }
     }
 
     func reading() -> EdgeSlider.Reading? {

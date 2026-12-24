@@ -1,63 +1,90 @@
-import AppKit
+import SwiftUI
+
+struct PadDisplay: View {
+    let layout: Layout
+    let state: PadFeedback
+    let reading: EdgeSlider.Reading?
+    let full: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if full && layout.top {
+                GeometryReader { box in
+                    HStack(spacing: 4) {
+                        ForEach(layout.buttons.indices,id: \.self) { index in
+                            Text(layout.buttons[index].action.label)
+                                .font(.caption.bold()).lineLimit(2).minimumScaleFactor(0.65)
+                                .frame(width:(box.size.width - CGFloat(layout.buttons.count-1)*4) * layout.fractions[index],height:46)
+                                .background(state.button == index ? Color.blue : Color.white.opacity(0.12),in:.rect(cornerRadius:9))
+                        }
+                    }
+                }.frame(height:46)
+            }
+            if full || !state.path.isEmpty {
+                HStack {
+                    if full { side(layout.left.mode, active: state.edge == "Left") }
+                    Canvas { context,size in
+                        var line = Path()
+                        for (index, point) in state.path.enumerated() {
+                            let scaled = CGPoint(x:point.x*size.width,y:point.y*size.height)
+                            if index == 0 { line.move(to:scaled) } else { line.addLine(to:scaled) }
+                        }
+                        context.stroke(line,with:.color(.cyan),lineWidth:3)
+                    }.frame(height: full ? 174 : 90)
+                     .background(.black.opacity(0.18),in:.rect(cornerRadius:12))
+                    if full { side(layout.right.mode,active: state.edge == "Right") }
+                }
+            }
+            if full && layout.bottom.mode != "Off" {
+                Text(layout.bottom.mode).font(.caption).frame(maxWidth:.infinity).padding(5)
+                    .background(state.edge == "Bottom" ? Color.blue : Color.white.opacity(0.12),in:.capsule)
+            }
+            if !state.title.isEmpty {
+                HStack {
+                    Text(state.title).font(.headline).lineLimit(1)
+                    if let reading, state.edge != nil {
+                        ProgressView(value:Double(reading.value),total:100)
+                        Text("\(reading.value)%").monospacedDigit()
+                    }
+                }
+            }
+        }.padding(14).frame(width:full ? 490 : 280)
+            .foregroundStyle(.white).background(Color.black.opacity(0.86),in:.rect(cornerRadius:18))
+    }
+
+    @ViewBuilder func side(_ title: String, active: Bool) -> some View {
+        if title != "Off" {
+            Text(title).font(.caption).fixedSize().rotationEffect(.degrees(-90)).frame(width:36,height:174)
+                .background(active ? Color.blue : Color.white.opacity(0.12),in:.rect(cornerRadius:10))
+        }
+    }
+}
 
 @MainActor
 final class SliderPanel {
-    private let panel: NSPanel
-    private let caption = NSTextField(labelWithString: "Right edge")
-    private let value = NSTextField(labelWithString: "0%")
-    private let progress = NSProgressIndicator()
-
+    private let panel = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:true)
     init() {
-        let size = NSSize(width: 250, height: 102)
-        panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
         panel.isReleasedWhenClosed = false
-
-        let backdrop = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        backdrop.material = .hudWindow
-        backdrop.blendingMode = .behindWindow
-        backdrop.state = .active
-        backdrop.wantsLayer = true
-        backdrop.layer?.cornerRadius = 18
-        backdrop.layer?.masksToBounds = true
-        panel.contentView = backdrop
-
-        caption.font = .systemFont(ofSize: 12, weight: .medium)
-        caption.textColor = .secondaryLabelColor
-        caption.frame = NSRect(x: 18, y: 69, width: 214, height: 17)
-        value.font = .monospacedDigitSystemFont(ofSize: 25, weight: .semibold)
-        value.frame = NSRect(x: 18, y: 34, width: 214, height: 33)
-        progress.isIndeterminate = false
-        progress.minValue = 0
-        progress.maxValue = 100
-        progress.controlSize = .small
-        progress.frame = NSRect(x: 18, y: 16, width: 214, height: 8)
-        [caption, value, progress].forEach { backdrop.addSubview($0) }
     }
 
-    func show(_ reading: EdgeSlider.Reading) {
-        caption.stringValue = reading.captured ? "Right edge · Sliding" : "Right edge · Ready"
-        value.stringValue = "\(reading.value)%"
-        progress.doubleValue = Double(reading.value)
-
-        if !panel.isVisible {
-            let pointer = NSEvent.mouseLocation
-            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) })
-                    ?? NSScreen.main else { return }
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + 32))
-            panel.orderFrontRegardless()
-        }
+    func show(_ display: PadDisplay, nearPointer: Bool) {
+        let host = NSHostingView(rootView:display)
+        let size = host.fittingSize
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where:{ $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
+        let frame = screen.visibleFrame
+        let x = nearPointer ? pointer.x+18 : frame.midX-size.width/2
+        let y = nearPointer ? pointer.y-size.height-18 : frame.minY+32
+        panel.contentView = host
+        panel.setFrame(NSRect(x:max(frame.minX,min(x,frame.maxX-size.width)),
+                              y:max(frame.minY,min(y,frame.maxY-size.height)),width:size.width,height:size.height),display:true)
+        panel.orderFrontRegardless()
     }
-
-    func hide() {
-        panel.orderOut(nil)
-    }
+    func hide() { panel.orderOut(nil) }
 }

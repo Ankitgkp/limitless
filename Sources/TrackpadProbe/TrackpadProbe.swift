@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -28,7 +29,12 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var deviceRemoved: io_iterator_t = 0
     private var diagnostics: URL?
     private var setupWindow: NSWindow?
-    private let setupStatus = NSTextField(wrappingLabelWithString: "Off")
+    private let prefs = Preferences()
+    private var activeLayout = Layout()
+    private var armed = false
+    private var consumedClick = false
+    private var displayedFeedback: PadFeedback?
+    private var resultTitle = ""
     private var rightCommandDown = false
     private var filterCount = 0
     private var cursorWasSampled = false
@@ -65,9 +71,9 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.menu = menu
         menu.addItem(status)
         menu.addItem(.separator())
-        addItem("Slider Settings…", #selector(showSetupWindow))
-        addItem("Enable Right Command Slider", #selector(enable))
-        addItem("Disable Slider", #selector(disable))
+        addItem("Trackpad Settings…", #selector(showSetupWindow))
+        addItem("Enable controls", #selector(enable))
+        addItem("Disable controls", #selector(disable))
         addItem("Refresh Trackpads", #selector(refresh))
         menu.addItem(.separator())
         addItem("Quit Trackpad Probe", #selector(quit), key: "q")
@@ -95,14 +101,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(item)
     }
 
-    private let sensitivity = NSPopUpButton()
-
-    @objc private func sensitivityChanged() {
-        let index = sensitivity.indexOfSelectedItem
-        let gains: [Float] = [0.25, 0.5, 0.75, 1]
-        guard gains.indices.contains(index) else { return }
-        input.setSensitivity(gains[index])
-        UserDefaults.standard.set(index, forKey: "sliderGainIndex")
+    private func applyGain(_ index: Int) {
+        input.setSensitivity(Float(min(3,max(0,index)) + 1) / 4)
     }
 
     @objc private func showSetupWindow() {
@@ -113,37 +113,13 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSApp.activate()
             return
         }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 212),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let settings = SettingsView(prefs: prefs, enable: { [weak self] in self?.enable() },
+                                    disable: { [weak self] in self?.disable() },
+                                    gainChanged: { [weak self] in self?.applyGain($0) })
+        let window = NSWindow(contentViewController: NSHostingController(rootView: settings))
+        window.setContentSize(NSSize(width: 800, height: 600))
         window.title = "Trackpad Probe"
         window.isReleasedWhenClosed = false
-
-        let instructions = NSTextField(wrappingLabelWithString:
-            "Enable the slider, then hold Right Command and slide one finger along the right edge of the trackpad.")
-        let enableButton = NSButton(title: "Enable Right Command Slider", target: self, action: #selector(enable))
-        let disableButton = NSButton(title: "Disable", target: self, action: #selector(disable))
-        let buttons = NSStackView(views: [enableButton, disableButton])
-        sensitivity.addItems(withTitles: ["25 points", "50 points", "75 points", "100 points"])
-        let saved = UserDefaults.standard.object(forKey: "sliderGainIndex") as? Int ?? 1
-        sensitivity.selectItem(at: (0...3).contains(saved) ? saved : 1)
-        sensitivity.target = self
-        sensitivity.action = #selector(sensitivityChanged)
-        let gainRow = NSStackView(views: [NSTextField(labelWithString: "Change per full-height swipe"), sensitivity])
-        let stack = NSStackView(views: [instructions, setupStatus, gainRow, buttons])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let content = NSView()
-        content.addSubview(stack)
-        window.contentView = content
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            instructions.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            setupStatus.widthAnchor.constraint(equalTo: stack.widthAnchor)
-        ])
         window.delegate = self
         setupWindow = window
         window.center()
@@ -157,7 +133,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setStatus(_ text: String) {
         status.title = text
-        setupStatus.stringValue = text
+        prefs.status = text
     }
 
     @objc private func enable() {
@@ -210,7 +186,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        let types: [CGEventType] = [.flagsChanged, .mouseMoved, .leftMouseDown, .rightMouseDown,
+        let types: [CGEventType] = [.flagsChanged, .mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown,
                                     .otherMouseDown, .scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -227,7 +203,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        sensitivityChanged()
+        applyGain(UserDefaults.standard.object(forKey:"sliderGainIndex") as? Int ?? 1)
         let count = TPStart(Self.handleTouch, Self.handleSurface, Unmanaged.passUnretained(input).toOpaque())
         guard count > 0 else {
             CFMachPortInvalidate(tap)
@@ -243,7 +219,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         watchPermission()
         setStatus("On · \(count) \(count == 1 ? "trackpad" : "trackpads")")
         let surfaces = input.surfaceSummary()
-        setupStatus.stringValue = "\(status.title) · Sensor \(surfaces)"
+        prefs.status = "\(status.title) · Sensor \(surfaces)"
         record("Input filter enabled with \(count) device stream(s) · Sensor \(surfaces)")
     }
 
@@ -278,6 +254,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         tapSource = nil
         TPStop()
         input.reset()
+        armed = false
         rightCommandDown = false
         _ = input.endTrial()
         hidePanel()
@@ -298,6 +275,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private nonisolated static let handleEvent: CGEventTapCallBack = { _, type, event, context in
         guard let context else { return Unmanaged.passUnretained(event) }
         let app = Unmanaged<TrackpadProbe>.fromOpaque(context).takeUnretainedValue()
+        if type == .scrollWheel && event.getIntegerValueField(.eventSourceUserData) == Actions.marker { return Unmanaged.passUnretained(event) }
         let flags = type == .flagsChanged ? event.flags.rawValue : 0
         let key = type == .flagsChanged ? event.getIntegerValueField(.keyboardEventKeycode) : 0
         let isMomentum = type == .scrollWheel && event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
@@ -310,22 +288,44 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func filter(_ type: CGEventType, flags: UInt64, key: Int64, isMomentum: Bool) -> Bool {
         switch type {
         case .flagsChanged:
-            let command = CGEventFlags(rawValue: flags).contains(.maskCommand)
-            guard key == kVK_RightCommand || !command else { return false }
-            // Quartz includes the device-specific Right Command bit in flagsChanged.
-            let held = command && (flags & 0x10) != 0
-            if diagnostics != nil && key == kVK_RightCommand {
-                finishOrStartTrial(held: held, flags: flags)
+            let held = flags & prefs.trigger == prefs.trigger
+            guard held != armed else { return false }
+            armed = held
+            if held {
+                let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                activeLayout = prefs.learning != nil ? prefs.current : prefs.layouts[id] ?? prefs.layouts["Default"] ?? Layout()
+                input.configure(activeLayout, training: prefs.learning != nil, volume: nil)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.armed, let volume = Actions.volume() else { return }
+                    self.input.syncVolume(volume)
+                }
+                resultTitle = ""
+                input.setHeld(true)
+                scheduleRender()
+            } else {
+                input.setHeld(false)
+                let events = input.snapshot().1
+                if !events.isEmpty { DispatchQueue.main.async { [weak self] in self?.perform(events) } }
+                hidePanel()
             }
-            input.setHeld(held)
-            if !held { hidePanel() }
+            if diagnostics != nil { finishOrStartTrial(held: held, flags: flags) }
         case .mouseMoved:
             let suppress = input.suppressMotion()
             if diagnostics != nil && suppress { filterCount += 1 }
             return suppress
+        case .leftMouseUp:
+            defer { consumedClick = false }
+            return consumedClick
+        case .leftMouseDragged:
+            return consumedClick
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+            if type == .leftMouseDown && input.consumeButtonClick() {
+                consumedClick = true
+                return true
+            }
             if isMomentum { return false }
             input.cancel()
+            if armed { scheduleRender() }
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             input.reset()
             hidePanel()
@@ -373,7 +373,11 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.render = nil
-            if let reading = self.input.reading() {
+            guard self.armed else { return }
+            let (feedback, events) = self.input.snapshot()
+            if !events.isEmpty { self.perform(events) }
+            let reading = self.input.reading()
+            if self.armed {
                 // Session event filtering can miss movement already applied by WindowServer.
                 // Compare and restore in Quartz coordinates only during a live edge contact.
                 let anchor = self.input.activeAnchor()
@@ -387,21 +391,49 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         CGAssociateMouseAndMouseCursorPosition(1)
                     }
                 }
-                if self.displayedReading != reading {
-                    self.panel.show(reading)
+                var visible = feedback
+                if visible.edge != nil || visible.button != nil || !visible.path.isEmpty { self.resultTitle = "" }
+                if !self.resultTitle.isEmpty { visible.title = self.resultTitle }
+                if self.displayedReading != reading || self.displayedFeedback != visible {
+                    let full = self.prefs.feedback == "Full pad"
+                    if self.prefs.feedback != "Hidden" && (full || !visible.title.isEmpty) {
+                        self.panel.show(PadDisplay(layout:self.activeLayout,state:visible,reading:reading,full:full),
+                                        nearPointer:self.prefs.nearPointer)
+                    }
+                    self.displayedFeedback = visible
                     self.displayedReading = reading
                 }
-                // A held value needs no refresh until the next touch or key release.
-                if anchor != nil || reading.captured { self.scheduleRender() }
-            } else {
-                self.hidePanel()
+                if anchor != nil || reading?.captured == true { self.scheduleRender() }
             }
         }
         render = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    private func perform(_ events: [PadEvent]) {
+        for event in events {
+            switch event {
+            case .run(let action):
+                Actions.run(action)
+            case let .slide(strip,ticks):
+                Actions.slide(strip,ticks:ticks,haptics:prefs.haptics)
+            case .stroke(let stroke):
+                if let index = prefs.learning, prefs.current.drawings.indices.contains(index) {
+                    prefs.current.drawings[index].samples.append(stroke)
+                    let count = prefs.current.drawings[index].samples.count
+                    resultTitle = "Learned \(count)/3"
+                    if count >= 3 { prefs.learning = nil }
+                } else if let match = activeLayout.drawings.min(by: { $0.distance(to:stroke) < $1.distance(to:stroke) }),
+                          match.distance(to:stroke) < 0.16 {
+                    resultTitle = match.name + " → " + match.action.label
+                    Actions.run(match.action)
+                } else { resultTitle = "Shape not recognized" }
+            }
+        }
+    }
+
     private func hidePanel() {
+        displayedFeedback = nil
         render?.cancel()
         render = nil
         displayedReading = nil

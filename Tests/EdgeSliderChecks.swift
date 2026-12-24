@@ -3,6 +3,50 @@ import Foundation
 @main
 enum EdgeSliderChecks {
     private static let builtIn = TrackpadSurface(widthMillimeters: 124.8, heightMillimeters: 76.8)
+    static func padChecks() {
+        var pad = Layout()
+        pad.buttons[0].width = 3
+        precondition(pad.button(at: 0.55) == 0 && pad.button(at: 0.65) == 1)
+        pad.bottom.mode = "Switch tabs"
+        let input = SliderInput(cursorLocation: { .zero }, update: {})
+        input.registerSurface(device: 1, width: 124.8, height: 76.8)
+        input.configure(pad, training: false, volume: nil)
+        input.setHeld(true)
+        func touch(_ x: Float, _ y: Float, _ began: Bool = false, count: Int32 = 1) {
+            input.frame(device: 1, contacts: count, finger: 1, x: x, y: y, began: began)
+        }
+        touch(0.5, 0.96, true)
+        touch(0, 0, count: 0)
+        guard case .run(let action) = input.snapshot().1.first else { fatalError("Missing button") }
+        precondition(action.name == "Previous")
+        touch(0.5, 0.96, true)
+        touch(0, 0, count: 2)
+        touch(0, 0, count: 0)
+        precondition(input.snapshot().1.isEmpty)
+        touch(0.04, 0.3, true)
+        touch(0.04, 0.6)
+        guard case .slide(let left, let steps) = input.snapshot().1.first else { fatalError("Left edge") }
+        precondition(left.mode == "Brightness" && steps == 2)
+        touch(0, 0, count: 0)
+        touch(0.4, 0.04, true)
+        touch(0.7, 0.04)
+        guard case .slide(let bottom, _) = input.snapshot().1.first else { fatalError("Bottom edge") }
+        precondition(bottom.mode == "Switch tabs")
+        touch(0, 0, count: 0)
+        pad.right.mode = "Off"
+        input.configure(pad, training: false, volume: nil)
+        touch(0.98, 0.5, true)
+        precondition(!input.suppressMotion())
+        let stroke = Drawing.normalize([.zero, CGPoint(x: 20,y: 20), CGPoint(x: 40,y: 0)])
+        let shape = Drawing(samples: Array(repeating: stroke, count: 3))
+        precondition(shape.distance(to: stroke) == 0)
+        precondition(shape.distance(to: Drawing.normalize([.zero,CGPoint(x: 0,y: 20)])) > 0.16)
+        pad.drawings = [shape]
+        let data = try! JSONEncoder().encode(pad)
+        let restored = try! JSONDecoder().decode(Layout.self, from: data)
+        precondition(restored == pad)
+    }
+
     static func main() {
         capturesOnlyAfterVerticalMovementAtRightEdge()
         centerTouchNeverBecomesSlider()
@@ -45,7 +89,8 @@ enum EdgeSliderChecks {
         droppedFrameDoesNotEndSlide()
         liftEndsSlideAfterGracePeriod()
         newTouchDuringGracePeriodStartsOver()
-        print("14 edge slider checks passed")
+        padChecks()
+        print("14 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
