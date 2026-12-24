@@ -6,7 +6,7 @@ import TrackpadBridge
 
 @main
 @MainActor
-final class TrackpadProbe: NSObject, NSApplicationDelegate {
+final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
     private let status = NSMenuItem(title: "Off", action: nil, keyEquivalent: "")
@@ -105,6 +105,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showSetupWindow() {
+        // Settings needs a regular app for focus. Closing it returns to menu bar only.
+        NSApp.setActivationPolicy(.regular)
         if let setupWindow {
             setupWindow.makeKeyAndOrderFront(nil)
             NSApp.activate()
@@ -141,11 +143,15 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
             instructions.widthAnchor.constraint(equalTo: stack.widthAnchor),
             setupStatus.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
+        window.delegate = self
         setupWindow = window
-        NSApp.setActivationPolicy(.regular)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
     }
 
     private func setStatus(_ text: String) {
