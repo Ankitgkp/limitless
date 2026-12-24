@@ -41,7 +41,7 @@ enum SystemLevel: String, Sendable {
         var screens = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(UInt32(screens.count), &screens, &count) == .success else { return nil }
-        let display = screens.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
+        let display: CGDirectDisplayID = screens.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
         var value: Float = 0
         return getBrightness(display, &value) == 0 ? value : nil
     }
