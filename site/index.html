@@ -118,9 +118,23 @@
   </section>
 
   <section class="black" id="build">
+    <!-- app.js shows this once GitHub has a published release with a zip. -->
+    <div id="release" hidden>
+      <div class="head">
+        <h2>Download the early build.</h2>
+        <p>Free, for Apple silicon Macs on macOS 26 or later. The app is called Trackpad Probe for now.</p>
+      </div>
+      <p class="cta"><a class="pill" id="download" href="https://github.com/Ankitgkp/limitless/releases/latest">Download</a></p>
+      <p class="note"><span id="size"></span><a href="https://github.com/Ankitgkp/limitless/releases/latest">Release notes and checksum</a></p>
+      <ol class="steps">
+        <li><h3>Move it to Applications</h3><p>Unzip the download and drag the app into your Applications folder.</p></li>
+        <li><h3>Allow the first launch</h3><p>Apple hasn’t checked this build, so macOS blocks it. If you trust it, open System Settings, then Privacy &amp; Security, and choose Open Anyway.</p></li>
+        <li><h3>Turn it on</h3><p>Choose Enable, then allow Accessibility and Input Monitoring when asked.</p></li>
+      </ol>
+    </div>
     <div class="head">
-      <h2>Build it today.</h2>
-      <p>There’s no ready-made download yet. With Xcode 26 or its Command Line Tools installed, it takes four commands. The app is called Trackpad Probe for now.</p>
+      <h2 id="source">Build it today.</h2>
+      <p><span id="none">There’s no ready-made download yet. </span>With Xcode 26 or its Command Line Tools installed, it takes four commands.<span id="named"> The app is called Trackpad Probe for now.</span></p>
     </div>
     <div class="code"><button type="button" class="pill small" id="copy">Copy</button><pre><code id="cmd">git clone https://github.com/Ankitgkp/limitless.git
 cd limitless

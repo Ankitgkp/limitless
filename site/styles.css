@@ -56,12 +56,14 @@ section { padding: clamp(72px, 10vw, 150px) var(--gut); } .white { background: #
 .reach { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 5vw, 80px); padding-inline: max(var(--gut), (100% - 1240px) / 2); } .reach h2 { grid-column: 1 / -1; } .reach h3 { color: var(--soft); margin-bottom: 12px; } .big { font-size: clamp(24px, 2.7vw, 34px); font-weight: 600; line-height: 1.24; letter-spacing: -.02em; }
 .calm h2 { max-width: 1240px; margin: 0 auto clamp(40px, 5vw, 72px); } .calm h2 { text-wrap: balance; } .calm ul { list-style: none; max-width: 1240px; margin: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; } .calm li { border-top: 1px solid var(--line); padding-top: 20px; } .calm p { margin-top: 8px; color: var(--soft); }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 40px; max-width: 1240px; margin: auto; } .specs div { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 20px; padding: 18px 0; border-top: 1px solid var(--line); } .specs dt { font-weight: 600; } .specs dd { color: #424245; }
+#release { margin-bottom: clamp(72px, 9vw, 130px); } .black .note { color: #a1a1a6; }
+.steps { list-style: none; padding: 0; max-width: 1240px; margin: clamp(40px, 5vw, 64px) auto 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; } .steps li { border-top: 1px solid #424245; padding-top: 20px; } .steps p { margin-top: 8px; color: #a1a1a6; }
 .code { position: relative; max-width: 760px; margin: 0 auto 32px; border-radius: 20px; background: #1d1d1f; } .code pre { margin: 0; padding: 26px; overflow-x: auto; font: 15px/1.75 ui-monospace, "SF Mono", Menlo, monospace; } .code .pill { position: absolute; top: 14px; right: 14px; background: #424245; }
 footer { padding: 32px var(--gut) 48px; font-size: 13px; color: var(--soft); } footer p { max-width: 1240px; margin: 0 auto 10px; }
 dialog { width: min(1200px, 96vw); max-width: none; padding: 0; border: 0; background: none; overflow: visible; } dialog::backdrop { background: rgba(0, 0, 0, .86); } dialog video { display: block; width: 100%; max-height: 84vh; border-radius: 18px; background: #f5f5f7; } dialog form { margin-top: 16px; text-align: center; } dialog .pill { min-height: 44px; }
 
 @media (max-width: 900px) { .calm ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .links { display: none; } .nav .pill { margin-left: auto; } }
+@media (max-width: 760px) { .steps { grid-template-columns: minmax(0, 1fr); } .links { display: none; } .nav .pill { margin-left: auto; } }
 @media (max-width: 640px) {
   .film video { aspect-ratio: 9 / 11; } .hero .film { margin-top: -30px; } .card { border-radius: 20px; } .toggle { right: 14px; bottom: 14px; }
   .figures, .reach { grid-template-columns: minmax(0, 1fr); } .calm ul { gap: 24px; } .presets button { padding: 0 14px; } .demo { margin-inline: -10px; }

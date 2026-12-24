@@ -31,6 +31,17 @@
     setTimeout(() => e.target.textContent = 'Copy', 1800);
   };
 
+  // Offer a download only when a published release has one, so the button never leads nowhere.
+  // GitHub leaves out drafts. If this request fails, the build instructions simply stay as they are.
+  const repo = 'Ankitgkp/limitless';
+  fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } }).then(r => r.ok ? r.json() : null).then(release => {
+    const zip = release?.assets?.find(a => a.name.endsWith('.zip') && a.browser_download_url.startsWith(`https://github.com/${repo}/releases/download/`));
+    if (!zip) return;
+    $('#download').href = zip.browser_download_url; $('#download').textContent = `Download ${release.tag_name.replace(/^v/, '')} for Mac`;
+    $('#size').textContent = zip.size < 1e6 ? `${Math.ceil(zip.size / 1e3)} KB. ` : `${(zip.size / 1e6).toFixed(1)} MB. `;
+    $('#release').hidden = false; $('#none').hidden = $('#named').hidden = true; $('#source').textContent = 'Or build it yourself.';
+  }).catch(() => {});
+
   // The trackpad demo. Layouts mirror Layout.preset in Sources/TrackpadProbe/Pad.swift.
   const presets = {
     Media: ['Brightness', 'Volume', 'Previous', 'Play / pause', 'Next'],
