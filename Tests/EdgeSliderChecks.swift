@@ -41,7 +41,8 @@ enum EdgeSliderChecks {
         precondition(input.activeAnchor() == nil && input.reading() != nil)
         input.setHeld(false)
         precondition(input.activeAnchor() == nil && input.reading() == nil)
-        print("10 edge slider checks passed")
+        restartKeepsTheValue()
+        print("11 edge slider checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -129,6 +130,23 @@ enum EdgeSliderChecks {
             slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0, began: false, at: 1.05, surface: surface)
             precondition(slider.reading?.value == 25)
         }
+    }
+
+    static func restartKeepsTheValue() {
+        let input = SliderInput(cursorLocation: { nil }, update: {})
+        func swipeUp() {
+            input.registerSurface(device: 1, width: 124.8, height: 76.8)
+            input.setHeld(true)
+            input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.3, began: true)
+        }
+        swipeUp()
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.7, began: false)
+        precondition(input.reading() == .init(value: 70, captured: true))
+
+        input.reset()
+        precondition(input.reading() == nil && input.activeAnchor() == nil && !input.suppressMotion())
+        swipeUp()
+        precondition(input.reading() == .init(value: 70, captured: false))
     }
 
     private static func capturedSlider() -> EdgeSlider {

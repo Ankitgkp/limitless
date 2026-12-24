@@ -60,6 +60,13 @@ struct EdgeSlider {
         displayedHeight = nil
     }
 
+    /// Forgets all touch state but keeps the level and sensitivity across a restart.
+    mutating func reset() {
+        touchingDevices.removeAll()
+        setHeld(false)
+        cancel()
+    }
+
     mutating func expire(at now: TimeInterval) {
         if !touchingDevices.isEmpty && now - lastFrame >= Self.freshness {
             touchingDevices.removeAll()
@@ -237,7 +244,8 @@ final class SliderInput: @unchecked Sendable {
 
     func reset() {
         lock.withLock {
-            slider = EdgeSlider()
+            slider.reset()
+            anchor = nil
             updateQueued = false
             surfaces.removeAll()
         }
