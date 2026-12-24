@@ -25,6 +25,21 @@ Run `./scripts/test.sh` to check the slider recognizer with simulated touch fram
 
 In the setup window choose **Enable**. If access is missing, choose **Open Settings** and grant the indicated permission. **Show app** reveals the running build in Finder so you can drag it into the list. The app retries automatically when access is available. **Cancel** stops waiting. If an ad hoc rebuild leaves an outdated permission entry, remove that entry and add the current build. For consistent signing across builds, set `TRACKPAD_SIGNING_IDENTITY` to the same Apple Development or Developer ID Application identity before building. Use **Disable controls** or **Quit Trackpad Probe** to stop. **Refresh Trackpads** retries detection after connecting an external trackpad.
 
+## Package and release
+
+`./scripts/package-app.sh` builds the app and writes a zip and its SHA-256 checksum to `.build/dist`. GitHub runs it for every push and pull request and keeps the zip with the run for 14 days.
+
+To prepare a release, set `CFBundleShortVersionString` in `scripts/Info.plist`, merge that change, then tag it with the same version:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+GitHub builds the tag and creates a draft release. Nothing is public until you publish the draft.
+
+These builds are ad hoc signed and not notarized, so macOS blocks a downloaded copy the first time it opens. To allow it, try to open the app, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. Each new version may also need its Accessibility permission granted again.
+
 ## Feasibility checks
 
 Run these checks with the built-in trackpad and again with each Magic Trackpad model and connection type you plan to support:
