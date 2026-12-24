@@ -356,6 +356,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate {
                     self.maximumCursorDrift = max(self.maximumCursorDrift, drift)
                     if drift > 0, self.input.activeAnchor() == anchor {
                         CGWarpMouseCursorPosition(anchor)
+                        // A warp makes macOS ignore hardware motion briefly unless this follows it.
+                        CGAssociateMouseAndMouseCursorPosition(1)
                     }
                 }
                 if self.displayedReading != reading {
