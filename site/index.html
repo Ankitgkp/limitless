@@ -18,7 +18,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='5' width='28' height='22' rx='5' fill='%231d1d1f'/%3E%3Crect x='23' y='10' width='4' height='14' rx='2' fill='%230a84ff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="preload" as="image" href="media/hero.jpg" media="(min-width: 640.1px)" fetchpriority="high">
+<link rel="preload" as="image" href="media/hero-tall.jpg" media="(max-width: 640px)" fetchpriority="high">
+<!-- Macs use their own system font. Inter is for everyone else, so it never holds up the page. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -36,7 +39,7 @@
     <h1><span>Your trackpad has edges.</span> <span>Put them to work.</span></h1>
     <p class="lead">Limitless turns the sides and top of your Mac trackpad into sliders and buttons. Hold Right Command to use them. Let go, and it’s just your trackpad again.</p>
     <p class="cta"><a class="pill" href="#try">Try it on this page</a><button class="pill quiet" id="watch" type="button">Watch the film</button></p>
-    <figure class="film" data-film="hero"><video muted loop playsinline preload="none" poster="media/hero.jpg" aria-label="Animation: a finger slides up the right edge of a silver trackpad, down the left edge, taps three buttons along the top, then draws a circle in the middle."><source src="media/hero-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/hero.mp4" type="video/mp4"></video></figure>
+    <figure class="film" data-film="hero"><video muted loop playsinline preload="none" aria-label="Animation: a finger slides up the right edge of a silver trackpad, down the left edge, taps three buttons along the top, then draws a circle in the middle."><source src="media/hero-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/hero.mp4" type="video/mp4"></video></figure>
   </section>
 
   <section class="white" id="slide">
@@ -44,7 +47,7 @@
       <h2><span>Volume on the right.</span> <span>Brightness on the left.</span></h2>
       <p>Slide a finger along either side. A small overlay shows the level your Mac is actually at, and stays until you let go of the key.</p>
     </div>
-    <figure class="film card" data-film="slide"><video muted loop playsinline preload="none" poster="media/slide.jpg" aria-label="Animation: two upward swipes on the right edge raise the volume in steps, then one downward swipe lowers it."><source src="media/slide-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/slide.mp4" type="video/mp4"></video></figure>
+    <figure class="film card" data-film="slide"><video muted loop playsinline preload="none" aria-label="Animation: two upward swipes on the right edge raise the volume in steps, then one downward swipe lowers it."><source src="media/slide-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/slide.mp4" type="video/mp4"></video></figure>
     <dl class="figures">
       <div><dt>3 mm</dt><dd>of movement before anything changes, so a brush of the edge does nothing.</dd></div>
       <div><dt>25 to 100</dt><dd>points per full swipe. Pick how far each slide goes.</dd></div>
@@ -57,7 +60,7 @@
       <h2>Play, pause and skip along the top.</h2>
       <p>The top row holds up to eight buttons. Start with playback, or give each one a keyboard shortcut, an app, a folder, a link or one of your own Shortcuts.</p>
     </div>
-    <figure class="film card white-card" data-film="tap"><video muted loop playsinline preload="none" poster="media/tap.jpg" aria-label="Animation: taps on the top row start the music, skip forward two albums and go back one."><source src="media/tap-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/tap.mp4" type="video/mp4"></video></figure>
+    <figure class="film card white-card" data-film="tap"><video muted loop playsinline preload="none" aria-label="Animation: taps on the top row start the music, skip forward two albums and go back one."><source src="media/tap-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/tap.mp4" type="video/mp4"></video></figure>
   </section>
 
   <section class="black" id="draw">
@@ -65,7 +68,7 @@
       <h2><span>Draw a circle.</span> <span>See every window.</span></h2>
       <p>The middle recognizes shapes you teach it. Draw one three times, choose what it does, and it’s yours. Your shapes are saved on your Mac.</p>
     </div>
-    <figure class="film wide" data-film="draw"><video muted loop playsinline preload="none" poster="media/draw.jpg" aria-label="Animation: a finger draws a circle in the middle of a dark trackpad and four overlapping windows spread apart."><source src="media/draw-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/draw.mp4" type="video/mp4"></video></figure>
+    <figure class="film wide" data-film="draw"><video muted loop playsinline preload="none" aria-label="Animation: a finger draws a circle in the middle of a dark trackpad and four overlapping windows spread apart."><source src="media/draw-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/draw.mp4" type="video/mp4"></video></figure>
   </section>
 
   <section class="white" id="try">

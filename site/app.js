@@ -8,9 +8,12 @@
   const watcher = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
     if (!isIntersecting) target.pause(); else if (!target.held) target.play().catch(() => {});
   }), { threshold: .2 });
+  // Each still image loads shortly before its film scrolls into view, in the right shape for the screen.
+  const poster = figure => { $('video', figure).poster = `media/${figure.dataset.film}${narrow.matches ? '-tall' : ''}.jpg`; };
+  const approach = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { poster(e.target); approach.unobserve(e.target); } }), { rootMargin: '800px' });
   $$('.film').forEach(figure => {
     const video = $('video', figure), button = document.createElement('button');
-    if (narrow.matches) video.poster = `media/${figure.dataset.film}-tall.jpg`;
+    figure.dataset.film === 'hero' ? poster(figure) : approach.observe(figure);
     video.held = still;
     button.type = 'button'; button.className = 'toggle'; figure.append(button);
     const sync = () => { button.innerHTML = icon(!video.paused); button.setAttribute('aria-label', video.paused ? 'Play animation' : 'Pause animation'); };
@@ -18,7 +21,7 @@
     video.onplay = video.onpause = sync; sync(); watcher.observe(video);
   });
   narrow.addEventListener('change', () => $$('.film').forEach(f => {
-    const v = $('video', f), playing = !v.paused; v.poster = `media/${f.dataset.film}${narrow.matches ? '-tall' : ''}.jpg`; v.load(); if (playing) v.play().catch(() => {});
+    const v = $('video', f), playing = !v.paused; if (v.poster) poster(f); v.load(); if (playing) v.play().catch(() => {});
   }));
   const theater = $('#theater'), feature = $('video', theater);
   $('#watch').onclick = () => { theater.showModal(); feature.currentTime = 0; feature.play().catch(() => {}); };
