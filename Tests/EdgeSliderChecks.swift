@@ -1,0 +1,141 @@
+import Foundation
+
+@main
+enum EdgeSliderChecks {
+    private static let builtIn = TrackpadSurface(widthMillimeters: 124.8, heightMillimeters: 76.8)
+    static func main() {
+        capturesOnlyAfterVerticalMovementAtRightEdge()
+        centerTouchNeverBecomesSlider()
+        secondFingerCancelsUntilAllFingersLift()
+        secondTrackpadCancelsCapture()
+        staleContactStopsFiltering()
+        aTouchAlreadyDownDoesNotActivateWhenCommandIsPressed()
+        scalesTravelAndNoiseToSensorHeight()
+        var slider = capturedSlider()
+        slider.setHeld(false)
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 2, surface: builtIn)
+        slider.sensitivity = 0.25
+        slider.setHeld(true)
+        slider.frame(device: 1, contacts: 1, finger: 2, x: 0.96, y: 0.1, began: true, at: 3, surface: builtIn)
+        precondition(slider.reading?.value == 65)
+        slider.frame(device: 1, contacts: 1, finger: 2, x: 0.96, y: 0.5, began: false, at: 3.02, surface: builtIn)
+        precondition(slider.reading?.value == 75)
+        var held = capturedSlider()
+        let finalValue = held.reading?.value
+        held.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.04, surface: builtIn)
+        precondition(!held.shouldSuppressMotion(at: 5))
+        precondition(held.overlayReading?.value == finalValue && held.overlayReading?.captured == false)
+        held.cancel()
+        precondition(held.overlayReading?.value == finalValue)
+        held.setHeld(false)
+        precondition(held.overlayReading == nil)
+        let point = CGPoint(x: -50, y: 240)
+        let input = SliderInput(cursorLocation: { point }, update: {})
+        input.registerSurface(device: 1, width: 124.8, height: 76.8)
+        input.setHeld(true)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.3, began: true)
+        precondition(input.activeAnchor() == point)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.8, began: false)
+        precondition(input.activeAnchor() == point)
+        input.frame(device: 1, contacts: 2, finger: 0, x: 0, y: 0, began: false)
+        precondition(input.activeAnchor() == nil && input.reading() != nil)
+        input.setHeld(false)
+        precondition(input.activeAnchor() == nil && input.reading() == nil)
+        print("10 edge slider checks passed")
+    }
+
+    static func capturesOnlyAfterVerticalMovementAtRightEdge() {
+        var slider = EdgeSlider()
+        slider.setHeld(true)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.4, began: true, at: 1, surface: builtIn)
+        precondition(slider.reading == .init(value: 50, captured: false))
+        precondition(slider.shouldSuppressMotion(at: 1.01))
+
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.7, began: false, at: 1.02, surface: builtIn)
+        precondition(slider.reading == .init(value: 65, captured: true))
+        precondition(slider.shouldSuppressMotion(at: 1.03))
+
+        slider.setHeld(false)
+        precondition(slider.reading == nil)
+        precondition(!slider.shouldSuppressMotion(at: 1.04))
+    }
+
+    static func centerTouchNeverBecomesSlider() {
+        var slider = EdgeSlider()
+        slider.setHeld(true)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.5, y: 0.4, began: true, at: 1, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.7, began: false, at: 1.02, surface: builtIn)
+        precondition(slider.reading == nil)
+        precondition(!slider.shouldSuppressMotion(at: 1.03))
+    }
+
+    static func secondFingerCancelsUntilAllFingersLift() {
+        var slider = capturedSlider()
+        slider.frame(device: 1, contacts: 2, finger: 0, x: 0, y: 0, began: false, at: 1.04, surface: builtIn)
+        precondition(!slider.shouldSuppressMotion(at: 1.05))
+
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.8, began: false, at: 1.06, surface: builtIn)
+        precondition(slider.reading == nil)
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.07, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 2, x: 0.95, y: 0.2, began: true, at: 1.08, surface: builtIn)
+        precondition(slider.reading == .init(value: 65, captured: false))
+    }
+
+    static func secondTrackpadCancelsCapture() {
+        var slider = capturedSlider()
+        slider.frame(device: 2, contacts: 1, finger: 1, x: 0.98, y: 0.4, began: true, at: 1.04, surface: builtIn)
+        precondition(slider.reading == nil)
+        precondition(!slider.shouldSuppressMotion(at: 1.05))
+    }
+
+    static func staleContactStopsFiltering() {
+        var slider = capturedSlider()
+        precondition(!slider.shouldSuppressMotion(at: 1.2))
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.8, began: false, at: 1.21, surface: builtIn)
+        precondition(slider.reading == nil)
+    }
+
+    static func aTouchAlreadyDownDoesNotActivateWhenCommandIsPressed() {
+        var slider = EdgeSlider()
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.4, began: true, at: 1, surface: builtIn)
+        slider.setHeld(true)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.7, began: false, at: 1.02, surface: builtIn)
+        precondition(slider.reading == nil)
+    }
+
+    static func scalesTravelAndNoiseToSensorHeight() {
+        let larger = TrackpadSurface(widthMillimeters: 160, heightMillimeters: 100)
+
+        for surface in [builtIn, larger] {
+            var slider = EdgeSlider()
+            slider.setHeld(true)
+            let start: Float = 0.5
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: start, began: true, at: 1, surface: surface)
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96,
+                         y: start + 2.9 / surface.heightMillimeters, began: false, at: 1.01, surface: surface)
+            precondition(slider.reading?.captured == false)
+            precondition(slider.shouldSuppressMotion(at: 1.015))
+
+            let capturedY = start + 3.2 / surface.heightMillimeters
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: capturedY, began: false, at: 1.02, surface: surface)
+            let captured = slider.reading
+            precondition(captured?.captured == true)
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96,
+                         y: capturedY + 0.8 / surface.heightMillimeters, began: false, at: 1.03, surface: surface)
+            precondition(slider.reading == captured)
+
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 1, began: false, at: 1.04, surface: surface)
+            precondition(slider.reading?.value == 75)
+            slider.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0, began: false, at: 1.05, surface: surface)
+            precondition(slider.reading?.value == 25)
+        }
+    }
+
+    private static func capturedSlider() -> EdgeSlider {
+        var slider = EdgeSlider()
+        slider.setHeld(true)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.4, began: true, at: 1, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.7, began: false, at: 1.02, surface: builtIn)
+        return slider
+    }
+}
