@@ -92,7 +92,8 @@ enum EdgeSliderChecks {
         padChecks()
         droppedFrameDoesNotEndPadSlide()
         padSlideEndsAfterGracePeriod()
-        print("16 slider checks and pad routing, gesture and layout checks passed")
+        shortSwipesAddUpToSteps()
+        print("17 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -262,6 +263,29 @@ enum EdgeSliderChecks {
         router = slide()
         router.route(device: 1, contacts: 1, id: 1, x: 0.5, y: 0.96, began: true, now: 1.02, surface: builtIn)
         precondition(!router.usingEdge && router.ownsPointer)
+    }
+
+    static func shortSwipesAddUpToSteps() {
+        let input = SliderInput(cursorLocation: { .zero }, update: {})
+        input.registerSurface(device: 1, width: 124.8, height: 76.8)
+        func swipe(_ finger: Int32) -> Int {
+            input.frame(device: 1, contacts: 1, finger: finger, x: 0.96, y: 0.4, began: true)
+            input.frame(device: 1, contacts: 1, finger: finger, x: 0.96, y: 0.5, began: false)
+            var steps = 0
+            for case .slide(_, let ticks) in input.snapshot().1 { steps += ticks }
+            input.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false)
+            return steps
+        }
+        input.setHeld(true)
+        // Five swipes of 5 points move the overlay by 25, which is four steps of 6.25.
+        precondition((1...5).map { swipe($0) }.reduce(0, +) == 4)
+        precondition(input.reading()?.value == 75)
+
+        // Leftover movement does not outlive the trigger.
+        precondition(swipe(6) == 0)
+        input.setHeld(false)
+        input.setHeld(true)
+        precondition(swipe(7) == 0)
     }
 
     private static func capturedSlider() -> EdgeSlider {

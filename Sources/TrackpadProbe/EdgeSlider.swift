@@ -170,7 +170,8 @@ final class SliderInput: @unchecked Sendable {
     private var slider = EdgeSlider()
     private var router = PadRouter()
     private var levels: [String: Int] = [:]
-    private var remainder: Float = 0
+    // Movement not yet sent as a step, kept between swipes so short ones add up.
+    private var remainders: [String: Float] = [:]
 
     func configure(_ layout: Layout, training: Bool, volume: Int?) {
         lock.withLock {
@@ -247,19 +248,19 @@ final class SliderInput: @unchecked Sendable {
                 let mode = router.strip.mode
                 if began && router.usingEdge {
                     slider.restoreLevel(levels[mode] ?? 50)
-                    remainder = 0
                 }
                 slider.frame(device: device, contacts: Int(contacts), finger: Int(finger),
                              x: mappedX, y: horizontal ? x : y, began: began, at: now, surface: dimensions)
                 if let reading = slider.reading, slider.movement != 0 {
                     levels[mode] = reading.value
-                    remainder += slider.movement
+                    var remainder = remainders[mode, default: 0] + slider.movement
                     let step: Float = mode == "Scroll" ? 1 : 6.25
                     let ticks = Int(remainder / step)
                     if ticks != 0 {
                         router.events.append(.slide(router.strip, ticks))
                         remainder -= Float(ticks) * step
                     }
+                    remainders[mode] = remainder
                 }
             } else {
                 slider.cancel()
@@ -306,7 +307,10 @@ final class SliderInput: @unchecked Sendable {
     func setHeld(_ held: Bool) {
         lock.withLock {
             router.held = held
-            if !held { router.cancel() }
+            if !held {
+                router.cancel()
+                remainders.removeAll()
+            }
             slider.setHeld(held)
             if !held { updateQueued = false }
         }
@@ -323,6 +327,7 @@ final class SliderInput: @unchecked Sendable {
     func reset() {
         lock.withLock {
             router = PadRouter()
+            remainders.removeAll()
             slider.reset()
             anchor = nil
             updateQueued = false
