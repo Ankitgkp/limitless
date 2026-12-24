@@ -10,10 +10,19 @@ enum EdgeSliderChecks {
         pad.bottom.mode = "Switch tabs"
         let input = SliderInput(cursorLocation: { .zero }, update: {})
         input.registerSurface(device: 1, width: 124.8, height: 76.8)
-        input.configure(pad, training: false, volume: nil)
+        input.configure(pad, training: false)
         input.setHeld(true)
         func touch(_ x: Float, _ y: Float, _ began: Bool = false, count: Int32 = 1) {
             input.frame(device: 1, contacts: count, finger: 1, x: x, y: y, began: began)
+        }
+        for (x, name) in [(Float(0.02), "Previous"), (Float(0.98), "Next")] {
+            touch(x, 0.96, true)
+            touch(0, 0, count: 0)
+            let events = input.snapshot().1
+            guard events.count == 1, case .run(let button) = events[0] else {
+                fatalError("Top corner should trigger exactly one button")
+            }
+            precondition(button.name == name)
         }
         touch(0.5, 0.96, true)
         touch(0, 0, count: 0)
@@ -33,8 +42,19 @@ enum EdgeSliderChecks {
         guard case .slide(let bottom, _) = input.snapshot().1.first else { fatalError("Bottom edge") }
         precondition(bottom.mode == "Switch tabs")
         touch(0, 0, count: 0)
+        pad.bottom.mode = "Seek"
+        input.configure(pad, training: false)
+        touch(0.4, 0.04, true)
+        for (x, code) in [(Float(0.7), UInt16(37)), (Float(0.3), UInt16(38))] {
+            touch(x, 0.04)
+            guard case .slide(let strip, let ticks) = input.snapshot().1.first else { fatalError("Seek") }
+            precondition(strip.mode == "Seek")
+            precondition(YouTubeSeek.keyCode(title: "Video - YouTube", ticks: ticks) == code)
+            precondition(YouTubeSeek.keyCode(title: "Music", ticks: ticks) == nil)
+        }
+        touch(0, 0, count: 0)
         pad.right.mode = "Off"
-        input.configure(pad, training: false, volume: nil)
+        input.configure(pad, training: false)
         touch(0.98, 0.5, true)
         precondition(!input.suppressMotion())
         let stroke = Drawing.normalize([.zero, CGPoint(x: 20,y: 20), CGPoint(x: 40,y: 0)])

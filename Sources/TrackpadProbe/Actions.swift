@@ -1,5 +1,4 @@
 import AppKit
-import CoreAudio
 
 @MainActor
 enum Actions {
@@ -25,19 +24,6 @@ enum Actions {
                         "Fast forward":19,"Rewind":20]
     static let custom = ["Keyboard shortcut","Type text","Open app","Open file","Open folder","Open link","Run Shortcut"]
     static var names: [String] { ["Off"] + media.keys.sorted() + keys.keys.sorted() + ["Sleep display"] + custom }
-
-    static func volume() -> Int? {
-        var property = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
-        var device: AudioDeviceID = 0
-        var size: UInt32 = 4
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &device) == 0 else { return nil }
-        property.mSelector = kAudioDevicePropertyVolumeScalar
-        property.mScope = kAudioDevicePropertyScopeOutput
-        var volume: Float = 0
-        guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, &volume) == 0 else { return nil }
-        return Int((volume * 100).rounded())
-    }
 
     static func post(_ event: CGEvent?) {
         event?.setIntegerValueField(.eventSourceUserData, value: marker)
@@ -88,6 +74,28 @@ enum Actions {
         }
     }
 
+    private static func handleYouTubeSeek(_ ticks: Int) -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
+        let target = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(target, 0.05)
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, name as CFString, &value)
+            return value
+        }
+        guard let window = attribute(target, kAXFocusedWindowAttribute),
+              CFGetTypeID(window) == AXUIElementGetTypeID(),
+              let title = attribute(window as! AXUIElement, kAXTitleAttribute) as? String,
+              let code = YouTubeSeek.keyCode(title: title, ticks: ticks) else { return false }
+        if let focus = attribute(target, kAXFocusedUIElementAttribute),
+           CFGetTypeID(focus) == AXUIElementGetTypeID(),
+           let role = attribute(focus as! AXUIElement, kAXRoleAttribute) as? String,
+           ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"].contains(role) { return true }
+        guard app.isActive else { return true }
+        for _ in 0..<abs(ticks) { key(code, []) }
+        return true
+    }
+
     static func slide(_ strip: Strip, ticks: Int, haptics: Bool) {
         let increasing = ticks > 0
         if haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
@@ -98,6 +106,7 @@ enum Actions {
             post(event)
             return
         }
+        if strip.mode == "Seek", handleYouTubeSeek(ticks) { return }
         let pairs = ["Volume":("Volume down","Volume up"),"Brightness":("Dimmer","Brighter"),
                      "Keyboard brightness":("Keyboard dimmer","Keyboard brighter"),"Zoom":("Zoom out","Zoom in"),
                      "Switch tabs":("Previous tab","Next tab"),"Switch desktops":("Desktop left","Desktop right"),

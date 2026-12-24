@@ -137,8 +137,10 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func enable() {
+        guard tap == nil else { return }
         wantsEnabled = true
-        start(prompt: true)
+        start()
+        if prefs.permissionPane != nil { showSetupWindow() }
     }
 
     @objc private func disable() {
@@ -148,7 +150,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func refresh() {
-        if wantsEnabled { start(prompt: false) }
+        if wantsEnabled { start() }
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
@@ -174,15 +176,13 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func start(prompt: Bool) {
+    private func start() {
         stop()
         guard !sleeping, !sessionInactive else { return }
         guard AXIsProcessTrusted() else {
-            setStatus("Allow Accessibility, then enable again")
-            if prompt {
-                let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-                _ = AXIsProcessTrustedWithOptions(options)
-            }
+            prefs.permissionPane = "Privacy_Accessibility"
+            setStatus("Waiting for Accessibility access")
+            watchPermission()
             return
         }
 
@@ -195,8 +195,9 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                           callback: Self.handleEvent, userInfo: context),
               let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
             if !CGPreflightListenEventAccess() {
-                setStatus("Allow Input Monitoring, then enable again")
-                if prompt { _ = CGRequestListenEventAccess() }
+                prefs.permissionPane = "Privacy_ListenEvent"
+                setStatus("Waiting for Input Monitoring access")
+                watchPermission()
             } else {
                 setStatus("Could not start input filter")
             }
@@ -233,6 +234,11 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func checkPermission() {
+        if let pane = prefs.permissionPane {
+            guard wantsEnabled, AXIsProcessTrusted() else { return }
+            if pane == "Privacy_Accessibility" || CGPreflightListenEventAccess() { start() }
+            return
+        }
         guard !AXIsProcessTrusted() else { return }
         wantsEnabled = false
         stop()
@@ -241,6 +247,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func stop() {
+        prefs.permissionPane = nil
         permissionCheck?.invalidate()
         permissionCheck = nil
         restart?.cancel()
@@ -294,11 +301,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if held {
                 let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
                 activeLayout = prefs.learning != nil ? prefs.current : prefs.layouts[id] ?? prefs.layouts["Default"] ?? Layout()
-                input.configure(activeLayout, training: prefs.learning != nil, volume: nil)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.armed, let volume = Actions.volume() else { return }
-                    self.input.syncVolume(volume)
-                }
+                input.configure(activeLayout, training: prefs.learning != nil)
                 resultTitle = ""
                 input.setHeld(true)
                 scheduleRender()
@@ -376,7 +379,10 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard self.armed else { return }
             let (feedback, events) = self.input.snapshot()
             if !events.isEmpty { self.perform(events) }
-            let reading = self.input.reading()
+            // The system controls own their displayed values, independent of finger travel.
+            let live = feedback.edge != nil && SystemLevel(rawValue: feedback.title) != nil
+            let gesture = self.input.reading()
+            let reading = live ? nil : gesture
             if self.armed {
                 // Session event filtering can miss movement already applied by WindowServer.
                 // Compare and restore in Quartz coordinates only during a live edge contact.
@@ -403,7 +409,7 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.displayedFeedback = visible
                     self.displayedReading = reading
                 }
-                if anchor != nil || reading?.captured == true { self.scheduleRender() }
+                if anchor != nil || gesture?.captured == true { self.scheduleRender() }
             }
         }
         render = work

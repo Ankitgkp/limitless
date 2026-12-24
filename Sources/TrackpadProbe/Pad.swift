@@ -16,6 +16,15 @@ struct Command: Codable, Equatable {
     }
 }
 
+enum YouTubeSeek {
+    static func keyCode(title: String, ticks: Int) -> UInt16? {
+        let title = title.lowercased()
+        guard ticks != 0, title == "youtube" || title.hasSuffix(" - youtube")
+            || title.contains(" - youtube — ") || title.contains(" - youtube - ") else { return nil }
+        return ticks > 0 ? 37 : 38 // L and J
+    }
+}
+
 struct Strip: Codable, Equatable {
     static let modes = ["Off", "Volume", "Brightness", "Keyboard brightness", "Scroll", "Zoom",
                         "Switch apps", "Switch tabs", "Switch desktops", "Undo / redo", "Seek", "Custom pair"]
@@ -208,16 +217,16 @@ struct PadRouter {
             feedback = PadFeedback()
             if training {
                 drawing = true
-            } else if surface.distanceFromRightEdge(x) <= EdgeSlider.edgeWidth {
-                edge = "Right"
-            } else if point.x <= 12 {
-                edge = "Left"
             } else if surface.heightMillimeters - Float(point.y) <= 12 {
                 guard layout.top else { cancel(); return }
                 let index = layout.button(at: Double(x))
                 activeButton = index
                 deadline = now + 0.65
                 feedback = PadFeedback(title: layout.buttons[index].action.label, button: index)
+            } else if surface.distanceFromRightEdge(x) <= EdgeSlider.edgeWidth {
+                edge = "Right"
+            } else if Float(point.x) <= EdgeSlider.edgeWidth {
+                edge = "Left"
             } else if point.y <= 12 && layout.bottom.mode != "Off" {
                 edge = "Bottom"
             } else if layout.draw && !layout.drawings.isEmpty {

@@ -172,18 +172,11 @@ final class SliderInput: @unchecked Sendable {
     private var levels: [String: Int] = [:]
     private var remainder: Float = 0
 
-    func configure(_ layout: Layout, training: Bool, volume: Int?) {
+    func configure(_ layout: Layout, training: Bool) {
         lock.withLock {
             router.layout = layout
             router.training = training
             router.feedback = PadFeedback()
-            if let volume { levels["Volume"] = volume }
-        }
-    }
-
-    func syncVolume(_ value: Int) {
-        lock.withLock {
-            if !router.usingEdge { levels["Volume"] = value }
         }
     }
 

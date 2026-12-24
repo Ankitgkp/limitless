@@ -1,14 +1,14 @@
 # Trackpad Probe
 
-A native menu bar utility for Apple silicon Macs on macOS 26 or later. Enable controls, then hold Right Command to use the active layout. The first layout uses the left edge for brightness, the right edge for volume and the top row for playback. The optional bottom slider runs horizontally. The two side strips own the corners.
+A native menu bar utility for Apple silicon Macs on macOS 26 or later. Enable controls, then hold Right Command to use the active layout. The first layout uses the left edge for brightness, the right edge for volume and the top row for playback. The optional bottom slider runs horizontally. The top 12 mm spans both upper corners. Side sliders start below the button row and extend to the bottom corners.
 
 ## Customize the pad
 
 - Choose **Add app** to create an override for an application. The frontmost app selects the layout when you press the trigger. Apps without an override use Default. Presets replace the selected layout. Export a JSON copy first to keep an earlier configuration.
-- Use **Controls** for edge actions, custom increase/decrease pairs and sensitivity. Each slider uses the previous 3 mm activation threshold and 1 mm update minimum. The default gain is 50 points per full swipe. The overlay shows a relative control value. Discrete actions fire at 6.25-point intervals, with finer steps for scrolling.
-- Use **Buttons** to assign up to eight taps. Widths are proportional for rows of up to three. Choose Keyboard shortcut, click the recorder and press the combination. Shortcut mappings depend on the target app, keyboard layout and system settings.
+- Click a slider for edge actions, custom increase/decrease pairs and sensitivity. Each slider uses the previous 3 mm activation threshold and 1 mm update minimum. The default gain is 50 points per full swipe. The overlay shows a relative control value. Discrete actions fire at 6.25-point intervals, with finer steps for scrolling.
+- Click a top button to assign up to eight taps. Widths are proportional for rows of up to three. Choose Keyboard shortcut, click the recorder and press the combination. Shortcut mappings depend on the target app, keyboard layout and system settings.
 - Use **Drawings** to add a shape and choose its action. Click Train, hold the trigger and draw three single strokes, lifting between them. Keep the starting point and direction consistent. Training saves normalized templates locally. After training, release and hold the trigger again to use the layout.
-- Under **Activation & feedback**, select one or more keys, enable optional haptics and choose the overlay. A full pad appears on key-down. Compact feedback appears on contact. The last slider value stays visible until release. Closing the settings window leaves the menu bar utility running.
+- Click the gear to select one or more keys, enable optional haptics and choose the overlay. A full pad appears on key-down. Compact feedback appears on contact. The last slider value stays visible until release. Closing the settings window leaves the menu bar utility running.
 
 ## Build and run
 
@@ -23,7 +23,7 @@ The script builds and ad hoc signs the local app by default. It uses SwiftPM wit
 
 Run `./scripts/test.sh` to check the slider recognizer with simulated touch frames.
 
-In the setup window choose **Enable**. Follow the macOS prompt to allow Accessibility, then choose **Enable** again. If the app asks for Input Monitoring, grant it and relaunch if macOS requests a restart. Use **Disable controls** or **Quit Trackpad Probe** to stop. **Refresh Trackpads** retries detection after connecting an external trackpad.
+In the setup window choose **Enable**. If access is missing, choose **Open Settings** and grant the indicated permission. **Show app** reveals the running build in Finder so you can drag it into the list. The app retries automatically when access is available. **Cancel** stops waiting. If an ad hoc rebuild leaves an outdated permission entry, remove that entry and add the current build. For consistent signing across builds, set `TRACKPAD_SIGNING_IDENTITY` to the same Apple Development or Developer ID Application identity before building. Use **Disable controls** or **Quit Trackpad Probe** to stop. **Refresh Trackpads** retries detection after connecting an external trackpad.
 
 ## Feasibility checks
 

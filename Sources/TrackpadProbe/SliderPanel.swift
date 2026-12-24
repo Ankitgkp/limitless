@@ -1,5 +1,27 @@
 import SwiftUI
 
+private struct LiveLevel: View {
+    let source: SystemLevel
+    @State private var percent: Int?
+
+    var body: some View {
+        HStack {
+            ProgressView(value: Double(percent ?? 0), total: 100)
+                .opacity(percent == nil ? 0 : 1)
+            Text(percent.map { "\($0)%" } ?? "—")
+                .monospacedDigit().frame(width: 50, alignment: .trailing)
+        }
+        .task(id: source) {
+            while !Task.isCancelled {
+                let value = await source.read()
+                guard !Task.isCancelled else { return }
+                if percent != value { percent = value }
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
+        }
+    }
+}
+
 struct PadDisplay: View {
     let layout: Layout
     let state: PadFeedback
@@ -42,7 +64,9 @@ struct PadDisplay: View {
             if !state.title.isEmpty {
                 HStack {
                     Text(state.title).font(.headline).lineLimit(1)
-                    if let reading, state.edge != nil {
+                    if state.edge != nil, let source = SystemLevel(rawValue: state.title) {
+                        LiveLevel(source: source)
+                    } else if let reading, state.edge != nil {
                         ProgressView(value:Double(reading.value),total:100)
                         Text("\(reading.value)%").monospacedDigit()
                     }
@@ -86,5 +110,8 @@ final class SliderPanel {
                               y:max(frame.minY,min(y,frame.maxY-size.height)),width:size.width,height:size.height),display:true)
         panel.orderFrontRegardless()
     }
-    func hide() { panel.orderOut(nil) }
+    func hide() {
+        panel.orderOut(nil)
+        panel.contentView = nil // Release the hosting view and cancel live level updates.
+    }
 }

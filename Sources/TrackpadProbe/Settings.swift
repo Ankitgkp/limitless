@@ -16,6 +16,7 @@ final class Preferences: ObservableObject {
     @Published var learning: Int?
     @Published var message = ""
     @Published var status = "Off"
+    @Published var permissionPane: String?
     @Published var trigger: UInt64 = UInt64(UserDefaults.standard.integer(forKey: "padKeys")) {
         didSet { UserDefaults.standard.set(Int(trigger), forKey: "padKeys") }
     }
@@ -154,28 +155,29 @@ struct SettingsView: View {
     var disable: () -> Void
     var gainChanged: (Int) -> Void
     @AppStorage("sliderGainIndex") var gain = 1
-    @State private var tab = 0
+    private enum Region: Hashable {
+        case button(Int), left, right, bottom, center, options
+    }
+    @State private var selection: Region?
+    @State private var hover: Region?
+
+    private var triggerLabel: String {
+        Preferences.modifiers.filter { prefs.trigger & $0.1 != 0 }.map { $0.0 }.joined(separator: " + ")
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "trackpad").font(.title)
-                Text(prefs.status).lineLimit(2)
-                Spacer()
-                Button("Disable", action: disable)
-                Button("Enable", action: enable).buttonStyle(.borderedProminent)
-            }.padding(.horizontal,20).padding(.top,16)
-            HStack {
-                Picker("Layout",selection: $prefs.selected) {
-                    ForEach(prefs.layouts.keys.sorted(),id: \.self) { Text($0) }
-                }
-                Button("Add app…") { prefs.addApp() }
-                Menu("Preset") {
-                    ForEach(Layout.presets,id: \.self) { name in
+        VStack(spacing: 18) {
+            HStack(spacing: 12) {
+                Picker("Layout", selection: $prefs.selected) {
+                    ForEach(prefs.layouts.keys.sorted(), id: \.self) { Text($0 == "Default" ? "All apps" : $0) }
+                }.labelsHidden().frame(width: 190)
+                Button("Add app…", action: prefs.addApp)
+                Menu("Presets") {
+                    ForEach(Layout.presets, id: \.self) { name in
                         Button(name) { prefs.learning = nil; prefs.current = Layout.preset(name) }
                     }
                 }.fixedSize()
-                Menu("Layout options") {
+                Menu {
                     Button("Import JSON…") { prefs.transfer(importing: true) }
                     Button("Export JSON…") { prefs.transfer(importing: false) }
                     if prefs.selected != "Default" {
@@ -185,42 +187,212 @@ struct SettingsView: View {
                             prefs.layouts.removeValue(forKey: id)
                         }
                     }
-                }.fixedSize()
-            }.padding(.horizontal,20)
-            Picker("Settings",selection: $tab) {
-                Text("Controls").tag(0)
-                Text("Buttons").tag(1)
-                Text("Drawings").tag(2)
-                Text("Activation & feedback").tag(3)
-            }.labelsHidden().pickerStyle(.segmented).padding(.horizontal,20)
-            Form {
-                switch tab {
-                case 0:
-                    Section("Edge actions") {
-                        StripEditor(label:"Left",strip:$prefs.current.left)
-                        StripEditor(label:"Right",strip:$prefs.current.right)
-                        StripEditor(label:"Bottom",strip:$prefs.current.bottom)
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).fixedSize().help("Layout options")
+                Spacer()
+                Button { selection = .options } label: {
+                    Label(triggerLabel, systemImage: "keyboard").lineLimit(1)
+                }.help("Activation and feedback")
+                Button { selection = .options } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Activation and feedback")
+            }
+            trackpad
+            HStack(spacing: 9) {
+                let running = prefs.status.hasPrefix("On")
+                Circle().fill(running ? Color.green : .secondary).frame(width: 8,height: 8)
+                Text(prefs.status).foregroundStyle(.secondary).lineLimit(2)
+                Spacer()
+                if let index = prefs.learning, prefs.current.drawings.indices.contains(index) {
+                    Text("Training · \(prefs.current.drawings[index].samples.count)/3")
+                    Button("Stop") { prefs.learning = nil }
+                } else if !prefs.message.isEmpty {
+                    Button(prefs.message) { prefs.message = "" }.buttonStyle(.plain).lineLimit(1)
+                }
+                if let pane = prefs.permissionPane {
+                    Button("Show app") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }.help("Drag this build into the permission list if the existing entry is outdated.")
+                    Button("Cancel", action: disable)
+                    Button("Open Settings") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                } else {
+                    Button(running ? "Disable" : "Enable", action: running ? disable : enable)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                }
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 760, minHeight: 570)
+        .sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
+            if let selection { editor(selection) }
+        }
+    }
+
+    private var trackpad: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width - 28
+            let height = geometry.size.height - 28
+            let rail = width * 0.096
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(prefs.current.buttons.indices, id: \.self) { index in
+                        let action = prefs.current.buttons[index].action
+                        let spacing = CGFloat(prefs.current.buttons.count - 1) * 8
+                        zone(.button(index), enabled: prefs.current.top && action.name != "Off") {
+                            VStack(spacing: 6) {
+                                Image(systemName: symbol(action.name)).font(.system(size: 19, weight: .semibold))
+                                Text(action.label).font(.system(size: 13,weight: .medium))
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }.padding(.horizontal,4)
+                        }.frame(width: (width-spacing) * prefs.current.fractions[index])
+                        .accessibilityLabel("Edit button \(index+1), \(action.label)")
                     }
-                    Picker("Change per full-height swipe",selection:$gain) {
-                        ForEach(0..<4,id: \.self) { Text("\(($0+1)*25) points") }
-                    }.onChange(of: gain) { _, value in gainChanged(value) }
-                case 1:
-                    Toggle("Top buttons",isOn:$prefs.current.top)
-                    ForEach(prefs.current.buttons.indices,id: \.self) { index in
-                        HStack {
-                            Text("\(index+1)")
-                            CommandEditor(command:$prefs.current.buttons[index].action)
-                            if prefs.current.buttons.count <= 3 {
-                                Stepper("Width ×\(prefs.current.buttons[index].width)",value:$prefs.current.buttons[index].width,in:1...5)
+                }.frame(height: height * 0.17)
+                HStack(spacing: 8) {
+                    side(.left, prefs.current.left).frame(width: rail)
+                    VStack(spacing: 8) {
+                        zone(.center, enabled: prefs.current.draw) {
+                            ZStack {
+                                Canvas { context, size in
+                                    for x in stride(from: CGFloat(10), to: size.width, by: 17) {
+                                        for y in stride(from: CGFloat(10), to: size.height, by: 17) {
+                                            context.fill(Path(ellipseIn: CGRect(x:x,y:y,width:1.6,height:1.6)),with:.color(.white.opacity(0.085)))
+                                        }
+                                    }
+                                }
+                                VStack(spacing: 10) {
+                                    Image(systemName: "scribble.variable").font(.system(size: 39)).foregroundStyle(.cyan)
+                                    Text("Drawings").font(.headline)
+                                    let count = prefs.current.drawings.count
+                                    Text(!prefs.current.draw ? "Off" : count == 0 ? "Click to teach a gesture" : "\(count) saved · Click to edit")
+                                        .font(.callout).foregroundStyle(.white.opacity(0.7))
+                                }
                             }
-                            Button("Remove",systemImage:"minus.circle") {
+                        }.accessibilityLabel("Edit center drawings")
+                        let bottom = prefs.current.bottom.mode
+                        zone(.bottom, enabled: bottom != "Off") {
+                            Label(bottom == "Off" ? "Add bottom slider" : bottom,
+                                  systemImage: bottom == "Off" ? "plus" : "arrow.left.and.right")
+                                .font(.callout.weight(.medium))
+                        }.frame(height: bottom == "Off" ? 36 : height * 0.15)
+                    }
+                    side(.right, prefs.current.right).frame(width:rail)
+                }
+            }
+            .frame(width:width,height:height)
+            .padding(14)
+            .background(LinearGradient(colors:[Color(white:0.19),Color(white:0.085)],startPoint:.top,endPoint:.bottom),
+                        in:RoundedRectangle(cornerRadius:36))
+            .overlay(RoundedRectangle(cornerRadius:36).stroke(.white.opacity(0.33),lineWidth:1))
+            .shadow(color:.black.opacity(0.24),radius:8,y:5)
+        }
+    }
+
+    private func zone<Content: View>(_ region: Region, enabled: Bool, @ViewBuilder content: () -> Content) -> some View {
+        let highlighted = hover == region
+        let shape = RoundedRectangle(cornerRadius: 15)
+        return Button { selection = region } label: {
+            content()
+                .foregroundStyle(.white.opacity(enabled || highlighted ? 1 : 0.55))
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(highlighted ? Color.blue.opacity(0.32) : Color.white.opacity(region == .center ? 0.035 : 0.095),in:shape)
+                .overlay(shape.strokeBorder(highlighted ? Color.cyan : .white.opacity(0.12),
+                                            style:StrokeStyle(lineWidth:highlighted ? 1.5 : 1,dash:enabled ? [] : [5,4])))
+                .clipShape(shape).contentShape(shape)
+        }.buttonStyle(.plain)
+            .onHover { inside in
+                if inside { hover = region } else if hover == region { hover = nil }
+            }
+    }
+
+    private func side(_ region: Region, _ strip: Strip) -> some View {
+        zone(region, enabled:strip.mode != "Off") {
+            VStack(spacing:12) {
+                Image(systemName:symbol(strip.mode)).font(.system(size:20))
+                GeometryReader { box in
+                    let fraction = region == .left ? 0.42 : 0.63
+                    ZStack(alignment:.bottom) {
+                        Capsule().fill(.white.opacity(0.14))
+                        Capsule().fill(region == .left ? Color.orange : Color.blue)
+                            .frame(height:box.size.height * fraction)
+                        Circle().fill(.white).frame(width:14,height:14)
+                            .offset(y:7 - box.size.height * fraction)
+                    }.frame(width:14).frame(maxWidth:.infinity)
+                }.opacity(strip.mode == "Off" ? 0.2 : 1)
+                Text(strip.mode).font(.caption.weight(.medium)).multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.75)
+            }.padding(.vertical,18).padding(.horizontal,4)
+        }.accessibilityLabel("Edit \(region == .left ? "left" : "right") slider, \(strip.mode)")
+    }
+
+    private func symbol(_ name: String) -> String {
+        switch name {
+        case "Previous": "backward.fill"
+        case "Play / pause": "playpause.fill"
+        case "Next": "forward.fill"
+        case "Volume": "speaker.wave.2.fill"
+        case "Brightness": "sun.max.fill"
+        case "Scroll": "arrow.up.and.down"
+        case "Zoom": "magnifyingglass"
+        case "Copy": "doc.on.doc"
+        case "Paste": "doc.on.clipboard"
+        case "Undo": "arrow.uturn.backward"
+        case "Back": "chevron.left"
+        case "Forward": "chevron.right"
+        case "Off": "plus"
+        default: "command"
+        }
+    }
+
+    private func editor(_ region: Region) -> some View {
+        let title: String = switch region {
+        case .button(let index): "Top button \(index+1)"
+        case .left: "Left slider"
+        case .right: "Right slider"
+        case .bottom: "Bottom slider"
+        case .center: "Center drawings"
+        case .options: "Activation & feedback"
+        }
+        return VStack(spacing:0) {
+            HStack {
+                Text(title).font(.title3.bold())
+                Spacer()
+                Button("Done") { selection = nil }.keyboardShortcut(.defaultAction)
+            }.padding(18)
+            Form {
+                switch region {
+                case .left, .right, .bottom:
+                    StripEditor(label:"Action",strip:region == .left ? $prefs.current.left : region == .right ? $prefs.current.right : $prefs.current.bottom)
+                    Picker("Change per full swipe · All sliders",selection:$gain) {
+                        ForEach(0..<4,id: \.self) { Text("\(($0+1)*25) points") }
+                    }.onChange(of:gain) { _, value in gainChanged(value) }
+                case .button(let index):
+                    if prefs.current.buttons.indices.contains(index) {
+                        Toggle("Enable top row",isOn:$prefs.current.top)
+                        HStack {
+                            Text("Action")
+                            Spacer()
+                            CommandEditor(command:$prefs.current.buttons[index].action)
+                        }
+                        if prefs.current.buttons.count <= 3 {
+                            Stepper("Width ×\(prefs.current.buttons[index].width)",value:$prefs.current.buttons[index].width,in:1...5)
+                        }
+                        HStack {
+                            Button("Add button") {
+                                prefs.current.buttons.append(PadButton(action:Command("Copy")))
+                                selection = .button(prefs.current.buttons.count-1)
+                            }.disabled(prefs.current.buttons.count >= 8)
+                            Spacer()
+                            Button("Remove button",role:.destructive) {
+                                selection = nil
                                 prefs.current.buttons.remove(at:index)
-                            }.labelStyle(.iconOnly).disabled(prefs.current.buttons.count == 1)
+                            }.disabled(prefs.current.buttons.count == 1)
                         }
                     }
-                    Button("Add button") { prefs.current.buttons.append(PadButton(action:Command("Copy"))) }
-                        .disabled(prefs.current.buttons.count >= 8)
-                case 2:
+                case .center:
                     Toggle("Center drawings",isOn:$prefs.current.draw)
                     Text("Choose Train, hold your activation keys and draw the same shape three times. Lift your finger after each stroke.")
                     ForEach(prefs.current.drawings.indices,id: \.self) { index in
@@ -234,6 +406,7 @@ struct SettingsView: View {
                                     prefs.current.drawings[index].samples = []
                                     prefs.current.draw = true
                                     prefs.learning = index
+                                    selection = nil
                                 }
                             }
                             Button("Delete",systemImage:"trash") {
@@ -243,7 +416,7 @@ struct SettingsView: View {
                         }
                     }
                     Button("Add drawing") { prefs.current.drawings.append(Drawing()) }
-                default:
+                case .options:
                     Section("Hold all selected keys") {
                         LazyVGrid(columns:Array(repeating: GridItem(.flexible()), count:3),alignment:.leading) {
                             ForEach(Preferences.modifiers,id: \.1) { label, mask in
@@ -260,8 +433,7 @@ struct SettingsView: View {
                     Toggle("Show near pointer",isOn:$prefs.nearPointer)
                     Toggle("Haptic feedback on slider steps",isOn:$prefs.haptics)
                 }
-            }.formStyle(.grouped).id(prefs.selected)
-            if !prefs.message.isEmpty { Text(prefs.message).padding(.bottom,10) }
-        }.frame(minWidth:740,minHeight:530)
+            }.formStyle(.grouped)
+        }.frame(width:region == .center ? 710 : 590, height:region == .center || region == .options ? 400 : 310)
     }
 }
