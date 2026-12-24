@@ -90,7 +90,9 @@ enum EdgeSliderChecks {
         liftEndsSlideAfterGracePeriod()
         newTouchDuringGracePeriodStartsOver()
         padChecks()
-        print("14 slider checks and pad routing, gesture and layout checks passed")
+        droppedFrameDoesNotEndPadSlide()
+        padSlideEndsAfterGracePeriod()
+        print("16 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -230,6 +232,36 @@ enum EdgeSliderChecks {
         slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.03, surface: builtIn)
         slider.frame(device: 1, contacts: 1, finger: 1, x: 0.5, y: 0.2, began: true, at: 1.04, surface: builtIn)
         precondition(!slider.shouldSuppressMotion(at: 1.041))
+    }
+
+    static func droppedFrameDoesNotEndPadSlide() {
+        let input = SliderInput(cursorLocation: { .zero }, update: {})
+        input.registerSurface(device: 1, width: 124.8, height: 76.8)
+        input.setHeld(true)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.3, began: true)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.5, began: false)
+        input.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.7, began: false)
+        precondition(input.reading() == .init(value: 70, captured: true))
+    }
+
+    static func padSlideEndsAfterGracePeriod() {
+        func slide() -> PadRouter {
+            var router = PadRouter()
+            router.held = true
+            router.route(device: 1, contacts: 1, id: 1, x: 0.96, y: 0.5, began: true, now: 1, surface: builtIn)
+            router.route(device: 1, contacts: 0, id: 0, x: 0, y: 0, began: false, now: 1.01, surface: builtIn)
+            return router
+        }
+        var router = slide()
+        precondition(router.usingEdge)
+        router.expire(1.07)
+        precondition(!router.usingEdge)
+
+        // A new touch in the grace period starts its own gesture.
+        router = slide()
+        router.route(device: 1, contacts: 1, id: 1, x: 0.5, y: 0.96, began: true, now: 1.02, surface: builtIn)
+        precondition(!router.usingEdge && router.ownsPointer)
     }
 
     private static func capturedSlider() -> EdgeSlider {

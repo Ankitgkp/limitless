@@ -51,7 +51,7 @@ struct EdgeSlider {
     var sensitivity: Float = 0.5
     private static let freshness: TimeInterval = 0.15
     // A slide outlives a few empty frames, so one dropped frame does not end it.
-    private static let liftGrace: TimeInterval = 0.05
+    static let liftGrace: TimeInterval = 0.05
     private var liftedAt: TimeInterval?
 
     mutating func setHeld(_ held: Bool) {

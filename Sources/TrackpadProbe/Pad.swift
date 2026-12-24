@@ -144,6 +144,7 @@ struct PadRouter {
     private var drawing = false
     private var lastTime: TimeInterval = 0
     private var pendingTapUntil: TimeInterval = 0
+    private var liftedAt: TimeInterval?
     private var clicked = false
 
     mutating func consumeButtonClick() -> Bool {
@@ -163,6 +164,7 @@ struct PadRouter {
         drawing = false
         path.removeAll()
         owner = nil
+        liftedAt = nil
         feedback.button = nil
         feedback.path = []
     }
@@ -172,6 +174,7 @@ struct PadRouter {
             devices.removeAll()
             cancel()
         }
+        if let liftedAt, now - liftedAt >= EdgeSlider.liftGrace { cancel() }
     }
 
     mutating func route(device: UInt, contacts: Int, id: Int, x: Float, y: Float,
@@ -180,6 +183,11 @@ struct PadRouter {
         if contacts == 0 {
             devices.remove(device)
             guard devices.isEmpty else { return }
+            // Match EdgeSlider: one dropped frame must not end a slide.
+            if owner == device && usingEdge {
+                liftedAt = liftedAt ?? now
+                return
+            }
             if owner == device {
                 if let index = activeButton, now <= deadline {
                     events.append(.run(layout.buttons[index].action))
@@ -192,6 +200,8 @@ struct PadRouter {
             cancel()
             return
         }
+        if liftedAt != nil && began { cancel() }
+        liftedAt = nil
         lastTime = now
         devices.insert(device)
         guard held, contacts == 1, devices.count == 1, !blocked else {
