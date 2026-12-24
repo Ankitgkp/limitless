@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Limitless for Mac</title>
+<meta name="claude:search" content="Product landing page for Limitless, a Mac menu bar app that turns the edges of a trackpad into sliders and buttons. Visitors watch short animated product films and try a working on-screen trackpad with per-app layouts. Large type on white, silver and black, in the manner of a consumer hardware product page.">
+<meta name="description" content="Limitless turns the sides and top of your Mac trackpad into sliders and buttons while you hold Right Command.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='5' width='28' height='22' rx='5' fill='%231d1d1f'/%3E%3Crect x='23' y='10' width='4' height='14' rx='2' fill='%230a84ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <nav aria-label="Main">
+    <a class="brand" href="#top">Limitless</a>
+    <span class="links"><a href="#slide">Slide</a><a href="#tap">Tap</a><a href="#draw">Draw</a><a href="#try">Try it</a><a href="#specs">Specs</a></span>
+    <a class="pill small" href="#build">Get it</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <h1><span>Your trackpad has edges.</span> <span>Put them to work.</span></h1>
+    <p class="lead">Limitless turns the sides and top of your Mac trackpad into sliders and buttons. Hold Right Command to use them. Let go, and it’s just your trackpad again.</p>
+    <p class="cta"><a class="pill" href="#try">Try it on this page</a><button class="pill quiet" id="watch" type="button">Watch the film</button></p>
+    <figure class="film" data-film="hero"><video muted loop playsinline preload="none" poster="media/hero.jpg" aria-label="Animation: a finger slides up the right edge of a silver trackpad, down the left edge, taps three buttons along the top, then draws a circle in the middle."><source src="media/hero-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/hero.mp4" type="video/mp4"></video></figure>
+  </section>
+
+  <section class="white" id="slide">
+    <div class="head">
+      <h2><span>Volume on the right.</span> <span>Brightness on the left.</span></h2>
+      <p>Slide a finger along either side. A small overlay shows the level your Mac is actually at, and stays until you let go of the key.</p>
+    </div>
+    <figure class="film card" data-film="slide"><video muted loop playsinline preload="none" poster="media/slide.jpg" aria-label="Animation: two upward swipes on the right edge raise the volume in steps, then one downward swipe lowers it."><source src="media/slide-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/slide.mp4" type="video/mp4"></video></figure>
+    <dl class="figures">
+      <div><dt>3 mm</dt><dd>of movement before anything changes, so a brush of the edge does nothing.</dd></div>
+      <div><dt>25 to 100</dt><dd>points per full swipe. Pick how far each slide goes.</dd></div>
+      <div><dt>11</dt><dd>things a slider can control, from zoom to switching desktops.</dd></div>
+    </dl>
+  </section>
+
+  <section id="tap">
+    <div class="head">
+      <h2>Play, pause and skip along the top.</h2>
+      <p>The top row holds up to eight buttons. Start with playback, or give each one a keyboard shortcut, an app, a folder, a link or one of your own Shortcuts.</p>
+    </div>
+    <figure class="film card white-card" data-film="tap"><video muted loop playsinline preload="none" poster="media/tap.jpg" aria-label="Animation: taps on the top row start the music, skip forward two albums and go back one."><source src="media/tap-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/tap.mp4" type="video/mp4"></video></figure>
+  </section>
+
+  <section class="black" id="draw">
+    <div class="head">
+      <h2><span>Draw a circle.</span> <span>See every window.</span></h2>
+      <p>The middle recognizes shapes you teach it. Draw one three times, choose what it does, and it’s yours. Your shapes are saved on your Mac.</p>
+    </div>
+    <figure class="film wide" data-film="draw"><video muted loop playsinline preload="none" poster="media/draw.jpg" aria-label="Animation: a finger draws a circle in the middle of a dark trackpad and four overlapping windows spread apart."><source src="media/draw-tall.mp4" media="(max-width: 640px)" type="video/mp4"><source src="media/draw.mp4" type="video/mp4"></video></figure>
+  </section>
+
+  <section class="white" id="try">
+    <div class="head">
+      <h2>A different trackpad for every app.</h2>
+      <p>The app in front decides the layout. Pick one of the built-in presets, then drag the sides, tap the top or draw a circle in the middle.</p>
+    </div>
+    <div class="presets" role="group" aria-label="Preset"></div>
+    <div class="demo">
+      <div class="hud" role="status" aria-live="polite"><b></b><i><u></u></i><span></span></div>
+      <div class="pad"><div class="row"></div><div class="side left"></div><canvas aria-hidden="true"></canvas><div class="side right"></div></div>
+    </div>
+    <p class="note">This is a simulation. It changes nothing on your computer, and you don’t need to hold a key here.</p>
+  </section>
+
+  <section class="reach">
+    <h2>And it does more than volume.</h2>
+    <div>
+      <h3>Give a slider</h3>
+      <p class="big">Scroll. Zoom. Switch apps, tabs or desktops. Undo and redo. Seek. Keyboard brightness. Or your own pair of actions.</p>
+    </div>
+    <div>
+      <h3>Give a button or a shape</h3>
+      <p class="big">Screenshot. Spotlight. Mission Control. Copy and paste. Type a phrase. Open a file. Run a Shortcut.</p>
+    </div>
+  </section>
+
+  <section class="white calm">
+    <h2><span>There when you hold the key.</span> <span>Gone when you don’t.</span></h2>
+    <ul>
+      <li><h3>Your key, your choice</h3><p>Right Command is the default. Choose any modifier, or a combination.</p></li>
+      <li><h3>Never steals focus</h3><p>The overlay floats above your work, so you can keep typing where you were.</p></li>
+      <li><h3>Lives in the menu bar</h3><p>No Dock icon and no window to manage once it’s set up.</p></li>
+      <li><h3>Feel each step</h3><p>Turn on haptic feedback for a light tick as a slider moves.</p></li>
+    </ul>
+  </section>
+
+  <section id="specs">
+    <div class="split">
+      <h2>What you need</h2>
+      <dl class="specs">
+        <div><dt>Mac</dt><dd>Apple silicon</dd></div>
+        <div><dt>System</dt><dd>macOS 26 or later</dd></div>
+        <div><dt>Trackpad</dt><dd>Designed for the built-in trackpad. You can also connect an external one and refresh from the menu.</dd></div>
+        <div><dt>Permissions</dt><dd>Accessibility and Input Monitoring. If you turn Accessibility off, Limitless notices and stops filtering input.</dd></div>
+        <div><dt>Good to know</dt><dd>It reads touches through a private Apple framework, so a macOS update can break it.</dd></div>
+        <div><dt>Version</dt><dd>0.1.0, an early build</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="black" id="build">
+    <div class="head">
+      <h2>Build it today.</h2>
+      <p>There’s no ready-made download yet. With Xcode 26 or its Command Line Tools installed, it takes four commands. The app is called Trackpad Probe for now.</p>
+    </div>
+    <div class="code"><button type="button" class="pill small" id="copy">Copy</button><pre><code id="cmd">git clone https://github.com/Ankitgkp/limitless.git
+cd limitless
+./scripts/build-app.sh
+open ".build/Trackpad Probe.app"</code></pre></div>
+    <p class="cta"><a class="pill light" href="https://github.com/Ankitgkp/limitless">View on GitHub</a></p>
+  </section>
+</main>
+
+<footer>
+  <p>The films are animations. Highlights on the trackpad show where its zones are; a real trackpad doesn’t light up. Brightness and volume levels depend on your display and audio output.</p>
+  <p>Limitless is an independent project and isn’t affiliated with Apple. Apple, Mac, macOS and Mission Control are trademarks of Apple Inc.</p>
+  <p><a href="https://github.com/Ankitgkp/limitless">Source on GitHub</a></p>
+</footer>
+
+<dialog id="theater" aria-label="The Limitless film"><video controls playsinline preload="none" poster="media/film.jpg" src="media/film.mp4"></video><form method="dialog"><button class="pill small light">Close</button></form></dialog>
+<script src="app.js"></script>
+</body>
+</html>
