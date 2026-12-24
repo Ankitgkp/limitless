@@ -42,7 +42,10 @@ enum EdgeSliderChecks {
         input.setHeld(false)
         precondition(input.activeAnchor() == nil && input.reading() == nil)
         restartKeepsTheValue()
-        print("11 edge slider checks passed")
+        droppedFrameDoesNotEndSlide()
+        liftEndsSlideAfterGracePeriod()
+        newTouchDuringGracePeriodStartsOver()
+        print("14 edge slider checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -147,6 +150,41 @@ enum EdgeSliderChecks {
         precondition(input.reading() == nil && input.activeAnchor() == nil && !input.suppressMotion())
         swipeUp()
         precondition(input.reading() == .init(value: 70, captured: false))
+    }
+
+    static func droppedFrameDoesNotEndSlide() {
+        var slider = capturedSlider()
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.03, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.8, began: false, at: 1.04, surface: builtIn)
+        precondition(slider.reading == .init(value: 70, captured: true))
+    }
+
+    static func liftEndsSlideAfterGracePeriod() {
+        // Repeated empty frames must not extend the grace period.
+        var slider = capturedSlider()
+        for time in [1.03, 1.05, 1.07] {
+            slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: time, surface: builtIn)
+        }
+        precondition(slider.shouldSuppressMotion(at: 1.07))
+        precondition(!slider.shouldSuppressMotion(at: 1.09))
+        precondition(slider.overlayReading == .init(value: 65, captured: false))
+
+        slider = capturedSlider()
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.03, surface: builtIn)
+        slider.setHeld(false)
+        precondition(!slider.shouldSuppressMotion(at: 1.031))
+    }
+
+    static func newTouchDuringGracePeriodStartsOver() {
+        var slider = capturedSlider()
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.03, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.95, y: 0.2, began: true, at: 1.04, surface: builtIn)
+        precondition(slider.reading == .init(value: 65, captured: false))
+
+        slider = capturedSlider()
+        slider.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false, at: 1.03, surface: builtIn)
+        slider.frame(device: 1, contacts: 1, finger: 1, x: 0.5, y: 0.2, began: true, at: 1.04, surface: builtIn)
+        precondition(!slider.shouldSuppressMotion(at: 1.041))
     }
 
     private static func capturedSlider() -> EdgeSlider {
