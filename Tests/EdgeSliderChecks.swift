@@ -116,7 +116,11 @@ enum EdgeSliderChecks {
         hiddenTopRowLeavesNoDeadZone()
         droppedFrameDoesNotSplitDrawing()
         liftedDrawingIsAlwaysDelivered()
-        print("20 slider checks and pad routing, gesture and layout checks passed")
+        filterSuppressesOnlyWhileControlsOwnTouch()
+        filterAppliesSettingsOnNextPress()
+        filterSwallowsWholeButtonClick()
+        filterSurvivesConcurrentUse()
+        print("24 slider checks and pad routing, gesture and layout checks passed")
     }
 
     static func capturesOnlyAfterVerticalMovementAtRightEdge() {
@@ -373,6 +377,96 @@ enum EdgeSliderChecks {
         router.route(device: 1, contacts: 1, id: 1, x: 0.6, y: 0.5, began: false, now: 1.01, surface: builtIn)
         router.release()
         precondition(router.events.isEmpty)
+    }
+
+    private final class Changes: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [InputFilter.Change] = []
+        func add(_ change: InputFilter.Change) { lock.withLock { stored.append(change) } }
+        func take() -> [InputFilter.Change] {
+            lock.withLock {
+                defer { stored.removeAll() }
+                return stored
+            }
+        }
+    }
+
+    private static func makeFilter() -> (InputFilter, SliderInput, Changes) {
+        let input = SliderInput(cursorLocation: { .zero }, update: {})
+        input.registerSurface(device: 1, width: 124.8, height: 76.8)
+        let changes = Changes()
+        return (InputFilter(input: input) { _, change in changes.add(change) }, input, changes)
+    }
+
+    static func filterSuppressesOnlyWhileControlsOwnTouch() {
+        let (filter, input, changes) = makeFilter()
+        precondition(!filter.handle(.moved))
+        precondition(!filter.handle(.flags(16)))
+        guard case .pressed = changes.take().first else { fatalError("Press") }
+        // Pressing another modifier does not press the trigger again.
+        precondition(!filter.handle(.flags(16 | 2)) && changes.take().isEmpty)
+
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.3, began: true)
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.96, y: 0.6, began: false)
+        precondition(filter.handle(.moved))
+        // The slide is still waiting to be sent, so the release must hand it over.
+        precondition(!filter.handle(.flags(0)))
+        guard case .released(let events, _, _) = changes.take().first, events.count == 1 else { fatalError("Release") }
+        precondition(!filter.handle(.moved))
+
+        // Scrolling ends a slide. Leftover momentum does not.
+        _ = filter.handle(.flags(16))
+        input.frame(device: 1, contacts: 0, finger: 0, x: 0, y: 0, began: false)
+        input.frame(device: 1, contacts: 1, finger: 2, x: 0.96, y: 0.3, began: true)
+        precondition(!filter.handle(.scroll(isMomentum: true)) && filter.handle(.moved))
+        precondition(!filter.handle(.scroll(isMomentum: false)) && !filter.handle(.moved))
+    }
+
+    static func filterAppliesSettingsOnNextPress() {
+        let (filter, _, changes) = makeFilter()
+        _ = filter.handle(.flags(16))
+        var layout = Layout()
+        layout.right.mode = "Scroll"
+        filter.configure(.init(trigger: 16, layout: layout))
+        precondition(changes.take().count == 1)
+        _ = filter.handle(.flags(0))
+        _ = filter.handle(.flags(16))
+        guard case .pressed(let used, _) = changes.take().last else { fatalError("Press") }
+        precondition(used == layout)
+    }
+
+    static func filterSwallowsWholeButtonClick() {
+        let (filter, input, _) = makeFilter()
+        _ = filter.handle(.flags(16))
+        input.frame(device: 1, contacts: 1, finger: 1, x: 0.5, y: 0.96, began: true)
+        precondition(filter.handle(.leftDown) && filter.handle(.leftDragged) && filter.handle(.leftUp))
+        precondition(!filter.handle(.leftUp))
+    }
+
+    static func filterSurvivesConcurrentUse() {
+        // The same four threads as in the app: touches, input events, settings and drawing.
+        let (filter, input, changes) = makeFilter()
+        DispatchQueue.concurrentPerform(iterations: 4) { role in
+            for step in 0..<5_000 {
+                switch role {
+                case 0:
+                    input.frame(device: 1, contacts: step % 20 == 19 ? 0 : 1, finger: 1, x: 0.96,
+                                y: Float(step % 20) / 20, began: step % 20 == 0)
+                case 1:
+                    _ = filter.handle(step % 50 == 0 ? .flags(step % 100 == 0 ? 16 : 0) : .moved)
+                case 2:
+                    filter.configure(.init(trigger: 16, layout: Layout(), training: step % 2 == 0))
+                default:
+                    _ = (input.snapshot(), input.reading(), input.activeAnchor(), input.needsRender())
+                }
+            }
+        }
+        // 100 presses and releases alternate, whatever the other threads were doing.
+        let seen = changes.take()
+        precondition(seen.count == 100)
+        for (index, change) in seen.enumerated() {
+            if case .pressed = change { precondition(index % 2 == 0) } else { precondition(index % 2 == 1) }
+        }
     }
 
     private static func capturedSlider() -> EdgeSlider {

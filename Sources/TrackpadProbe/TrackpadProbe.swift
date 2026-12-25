@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import ApplicationServices
 import Carbon.HIToolbox
 import IOKit
@@ -17,8 +18,10 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     private var render: DispatchWorkItem?
     private var displayedReading: EdgeSlider.Reading?
-    private var tap: CFMachPort?
-    private var tapSource: CFRunLoopSource?
+    private var tap: EventTap?
+    private var filter: InputFilter?
+    private var prefsChanged: AnyCancellable?
+    private var frontApp = ""
     private var wantsEnabled = false
     private var sleeping = false
     private var sessionInactive = false
@@ -32,11 +35,8 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let prefs = Preferences()
     private var activeLayout = Layout()
     private var armed = false
-    private var consumedClick = false
     private var displayedFeedback: PadFeedback?
     private var resultTitle = ""
-    private var rightCommandDown = false
-    private var filterCount = 0
     private var cursorWasSampled = false
     private var maximumCursorDrift: CGFloat = 0
 
@@ -83,6 +83,11 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         workspace.addObserver(self, selector: #selector(workspaceChanged(_:)), name: NSWorkspace.didWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(workspaceChanged(_:)), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(workspaceChanged(_:)), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(appActivated(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        // This fires before the change, so read the new values on the next pass.
+        prefsChanged = prefs.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.updateFilter()
+        }
         watchTrackpads()
         showSetupWindow()
     }
@@ -186,14 +191,14 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        let types: [CGEventType] = [.flagsChanged, .mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown,
-                                    .otherMouseDown, .scrollWheel]
-        let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
-                                          options: .defaultTap, eventsOfInterest: mask,
-                                          callback: Self.handleEvent, userInfo: context),
-              let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
+        let filter = InputFilter(input: input) { [weak self] sender, change in
+            DispatchQueue.main.async {
+                // Ignore changes still queued from a tap that has been stopped.
+                guard let self, self.filter === sender else { return }
+                self.apply(change)
+            }
+        }
+        guard let tap = EventTap(filter: filter) else {
             if !CGPreflightListenEventAccess() {
                 prefs.permissionPane = "Privacy_ListenEvent"
                 setStatus("Waiting for Input Monitoring access")
@@ -207,16 +212,17 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         applyGain(UserDefaults.standard.object(forKey:"sliderGainIndex") as? Int ?? 1)
         let count = TPStart(Self.handleTouch, Self.handleSurface, Unmanaged.passUnretained(input).toOpaque())
         guard count > 0 else {
-            CFMachPortInvalidate(tap)
+            tap.stop()
             TPStop()
             setStatus(count < 0 ? "Touch framework unavailable" : "No trackpad with usable sensor dimensions")
             return
         }
 
         self.tap = tap
-        tapSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        self.filter = filter
+        frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        updateFilter()
+        tap.start()
         watchPermission()
         setStatus("On · \(count) \(count == 1 ? "trackpad" : "trackpads")")
         let surfaces = input.surfaceSummary()
@@ -252,17 +258,12 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         permissionCheck = nil
         restart?.cancel()
         restart = nil
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
-        }
-        if let tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, .commonModes) }
-        self.tap = nil
-        tapSource = nil
+        tap?.stop()
+        tap = nil
+        filter = nil
         TPStop()
         input.reset()
         armed = false
-        rightCommandDown = false
         _ = input.endTrial()
         hidePanel()
     }
@@ -279,85 +280,50 @@ final class TrackpadProbe: NSObject, NSApplicationDelegate, NSWindowDelegate {
         input.registerSurface(device: device, width: width, height: height)
     }
 
-    private nonisolated static let handleEvent: CGEventTapCallBack = { _, type, event, context in
-        guard let context else { return Unmanaged.passUnretained(event) }
-        let app = Unmanaged<TrackpadProbe>.fromOpaque(context).takeUnretainedValue()
-        if type == .scrollWheel && event.getIntegerValueField(.eventSourceUserData) == Actions.marker { return Unmanaged.passUnretained(event) }
-        let flags = type == .flagsChanged ? event.flags.rawValue : 0
-        let key = type == .flagsChanged ? event.getIntegerValueField(.keyboardEventKeycode) : 0
-        let isMomentum = type == .scrollWheel && event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0
-        let suppress = MainActor.assumeIsolated {
-            app.filter(type, flags: flags, key: key, isMomentum: isMomentum)
-        }
-        return suppress ? nil : Unmanaged.passUnretained(event)
+    @objc private func appActivated(_ notification: Notification) {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        frontApp = app?.bundleIdentifier ?? ""
+        updateFilter()
     }
 
-    private func filter(_ type: CGEventType, flags: UInt64, key: Int64, isMomentum: Bool) -> Bool {
-        switch type {
-        case .flagsChanged:
-            let held = flags & prefs.trigger == prefs.trigger
-            guard held != armed else { return false }
-            armed = held
-            if held {
-                let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-                activeLayout = prefs.learning != nil ? prefs.current : prefs.layouts[id] ?? prefs.layouts["Default"] ?? Layout()
-                input.configure(activeLayout, training: prefs.learning != nil)
-                resultTitle = ""
-                input.setHeld(true)
-                scheduleRender()
-            } else {
-                input.setHeld(false)
-                let events = input.snapshot().1
-                if !events.isEmpty { DispatchQueue.main.async { [weak self] in self?.perform(events) } }
-                hidePanel()
-            }
-            if diagnostics != nil { finishOrStartTrial(held: held, flags: flags) }
-        case .mouseMoved:
-            let suppress = input.suppressMotion()
-            if diagnostics != nil && suppress { filterCount += 1 }
-            return suppress
-        case .leftMouseUp:
-            defer { consumedClick = false }
-            return consumedClick
-        case .leftMouseDragged:
-            return consumedClick
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
-            if type == .leftMouseDown && input.consumeButtonClick() {
-                consumedClick = true
-                return true
-            }
-            if isMomentum { return false }
-            input.cancel()
-            if armed { scheduleRender() }
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            input.reset()
-            hidePanel()
-            setStatus("Input filter disabled · enable to resume")
-            record("Input filter disabled by macOS: \(type.rawValue)")
-            wantsEnabled = false
-            DispatchQueue.main.async { [weak self] in
-                if let self, !self.wantsEnabled { self.stop() }
-            }
-        default:
-            break
-        }
-        return false
+    /// Copies what the filter needs, so it never has to ask the main thread.
+    private func updateFilter() {
+        let training = prefs.learning != nil
+        let layout = training ? prefs.current : prefs.layouts[frontApp] ?? prefs.layouts["Default"] ?? Layout()
+        filter?.configure(.init(trigger: prefs.trigger, layout: layout, training: training,
+                                diagnosing: diagnostics != nil))
     }
 
-    private func finishOrStartTrial(held: Bool, flags: UInt64) {
-        let state = "Right Command flags=0x\(String(flags, radix: 16)) armed=\(held)"
-        DispatchQueue.main.async { [weak self] in self?.record(state) }
-        if held && !rightCommandDown {
-            filterCount = 0
+    private func apply(_ change: InputFilter.Change) {
+        switch change {
+        case let .pressed(layout, flags):
+            armed = true
+            activeLayout = layout
+            resultTitle = ""
             cursorWasSampled = false
             maximumCursorDrift = 0
-            input.startTrial()
-        } else if !held, let counts = input.endTrial() {
-            let cursor = cursorWasSampled ? String(format: "%.2fpt", maximumCursorDrift) : "unobserved"
-            let summary = "Touch frames=\(counts.frames) oneFinger=\(counts.oneFinger) began=\(counts.began) edge=\(counts.rightEdge) edgeBegan=\(counts.rightEdgeBegan) ready=\(counts.ready) captured=\(counts.captured) filteredMoves=\(filterCount) cursorDrift=\(cursor)"
-            DispatchQueue.main.async { [weak self] in self?.record(summary) }
+            record("Trigger flags=0x\(String(flags, radix: 16)) armed=true")
+            scheduleRender()
+        case let .released(events, flags, trial):
+            armed = false
+            perform(events)
+            hidePanel()
+            record("Trigger flags=0x\(String(flags, radix: 16)) armed=false")
+            if let trial { record(summary(of: trial)) }
+        case .interrupted:
+            if armed { scheduleRender() }
+        case .disabled(let reason):
+            wantsEnabled = false
+            stop()
+            setStatus("Input filter disabled · enable to resume")
+            record("Input filter disabled by macOS: \(reason)")
         }
-        rightCommandDown = held
+    }
+
+    private func summary(of trial: InputFilter.Trial) -> String {
+        let counts = trial.counts
+        let cursor = cursorWasSampled ? String(format: "%.2fpt", maximumCursorDrift) : "unobserved"
+        return "Touch frames=\(counts.frames) oneFinger=\(counts.oneFinger) began=\(counts.began) edge=\(counts.rightEdge) edgeBegan=\(counts.rightEdgeBegan) ready=\(counts.ready) captured=\(counts.captured) filteredMoves=\(trial.filteredMoves) cursorDrift=\(cursor)"
     }
 
     private func record(_ line: String) {
